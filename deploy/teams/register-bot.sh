@@ -16,6 +16,7 @@ RESOURCE_GROUP=${RESOURCE_GROUP:?Set RESOURCE_GROUP: the resource group for the 
 BOT_NAME=${BOT_NAME:-veromesh-bot-$(echo "$HOST" | tr '.' '-' | cut -c1-30)}
 APP_NAME=${APP_NAME:-VeroMesh bot ($HOST)}
 OUT=${OUT:-veromesh-teams.zip}
+case $OUT in /*) ;; *) OUT=$PWD/$OUT ;; esac  # where the package goes, relative or not
 HERE=$(cd "$(dirname "$0")" && pwd)
 
 TENANT=$(az account show --query tenantId -o tsv)
@@ -50,7 +51,7 @@ az bot msteams create -g "$RESOURCE_GROUP" -n "$BOT_NAME" >/dev/null 2>&1 || tru
 work=$(mktemp -d)
 BOT_APP_ID=$APP_ID HOST=$HOST envsubst '${BOT_APP_ID} ${HOST}' < "$HERE/manifest.json" > "$work/manifest.json"
 cp "$HERE/color.png" "$HERE/outline.png" "$work/"
-(cd "$work" && zip -q -X "$OLDPWD/$OUT" manifest.json color.png outline.png)
+(cd "$work" && zip -q -X "$OUT" manifest.json color.png outline.png)
 rm -rf "$work"
 
 if [ -n "${RESULT_FILE:-}" ]; then  # setup.sh teams reads these (the secret never reaches the screen)

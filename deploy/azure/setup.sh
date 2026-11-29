@@ -403,7 +403,10 @@ step_teams() {
   result=$(mktemp)
   trap 'rm -f "$result"' RETURN
   HOST=$HOST RESOURCE_GROUP=$RESOURCE_GROUP OUT=${OUT:-$PWD/veromesh-teams.zip} RESULT_FILE=$result \
-    "$here/register-bot.sh" || { echo "  Nothing changed."; return 1; }
+    "$here/register-bot.sh" || {
+    echo "  Stopped (see above). Running it again is safe: it reuses the app and the bot it made."
+    return 1
+  }
   # shellcheck disable=SC1090
   source "$result"
   az keyvault secret set --vault-name "$KV" -n teams-app-password --value "$SECRET" -o none
