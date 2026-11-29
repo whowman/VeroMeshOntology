@@ -256,7 +256,12 @@ def prepare_runner(run: Run) -> str | None:
     want = hashlib.sha256(
         b"".join(
             (ROOT / p).read_bytes()
-            for p in ("tests/runner/requirements.py", "service/pyproject.toml", "connectors/pyproject.toml")
+            for p in (
+                "tests/runner/requirements.py",
+                "service/pyproject.toml",
+                "connectors/pyproject.toml",
+                "deploy/versions.env",  # the test harness's pinned commit
+            )
         )
     ).hexdigest()
     vpy = venv / "bin" / "python"

@@ -79,8 +79,11 @@ SUITES: list[Suite] = [
         name="connectors",
         component="connectors",
         tier="quick",
-        description="Connector SDK, spreadsheet and CSV connectors, against the real API in-process",
-        steps=(f"cd connectors && {PYTEST} --junitxml={{results}}/connectors.xml",),
+        description="Connector SDK, spreadsheet and CSV connectors, against the real API in-process"
+        " (the runs against the simulated company are the integration tier's test-harness suite)",
+        steps=(
+            f"cd connectors && {PYTEST} --ignore=tests/test_against_harness.py --junitxml={{results}}/connectors.xml",
+        ),
         covers=("connectors/tests",),
     ),
     Suite(
@@ -163,7 +166,18 @@ SUITES: list[Suite] = [
         env={"VEROMESH_TEST_STORE": "fuseki:{fuseki}", "VEROMESH_TEST_FUSEKI_URL": "{fuseki}"},
         steps=(
             f"cd service && {PYTEST} --junitxml={{results}}/fuseki-service.xml",
-            f"cd connectors && {PYTEST} --junitxml={{results}}/fuseki-connectors.xml",
+            f"cd connectors && {PYTEST} --ignore=tests/test_against_harness.py --junitxml={{results}}/fuseki-connectors.xml",
+        ),
+    ),
+    Suite(
+        name="test-harness",
+        component="connectors",
+        tier="integration",
+        description="Every connector, the decision check and the MCP gateway against the VeroMesh test harness"
+        " (a simulated company, pinned in deploy/versions.env): its systems' APIs, scenarios and measures",
+        env={"VEROMESH_REQUIRE_HARNESS": "1"},
+        steps=(
+            f"cd connectors && {PYTEST} tests/test_against_harness.py --junitxml={{results}}/test-harness.xml",
         ),
     ),
     Suite(
