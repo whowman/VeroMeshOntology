@@ -133,8 +133,16 @@ SUITES: list[Suite] = [
         where="host",
         description="Shell scripts parse (bash -n)",
         steps=(
-            'for f in scripts/*.sh datahub-model/*.sh tests/e2e/*.sh tests/k8s/*.sh tests/backup/*.sh branding/datahub/*.sh deploy/helm/*.sh deploy/fuseki/*.sh deploy/backup/*.sh deploy/mesh/*.sh; do bash -n "$f" || exit 1; done',
+            'for f in scripts/*.sh datahub-model/*.sh tests/e2e/*.sh tests/k8s/*.sh tests/backup/*.sh branding/datahub/*.sh deploy/helm/*.sh deploy/fuseki/*.sh deploy/backup/*.sh deploy/mesh/*.sh deploy/azure/*.sh deploy/azure-capacity/*.sh deploy/teams/*.sh; do bash -n "$f" || exit 1; done',
         ),
+    ),
+    Suite(
+        name="setup-scripts",
+        component="deploy",
+        tier="quick",
+        description="Setup scripts run against a stand-in Azure CLI: the Teams bot's app package, its hand-over to setup.sh, reruns",
+        steps=(f"{PYTEST} tests/deploy --junitxml={{results}}/setup-scripts.xml",),
+        covers=("tests/deploy",),
     ),
     Suite(
         name="compose",

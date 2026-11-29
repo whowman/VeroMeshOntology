@@ -1,5 +1,5 @@
 # The test runner: Python 3.12 with every component's declared dependencies,
-# plus Helm and kubeconform for the chart suites. Built by scripts/test.sh
+# plus Helm and kubeconform for the chart suites, and zip and envsubst for the setup scripts. Built by scripts/test.sh
 # from a context holding only the pyproject files and deploy/versions.env, so
 # it is rebuilt only when dependencies change. The repository is mounted at
 # /repo when tests run; nothing of ours is installed into the image.
@@ -13,7 +13,7 @@ RUN python /ctx/tests/runner/requirements.py /ctx > /tmp/requirements.txt \
 # Helm (Apache-2.0) and kubeconform (Apache-2.0), pinned in deploy/versions.env, checksums verified.
 ARG TARGETARCH
 RUN set -eu; . /ctx/deploy/versions.env; arch="${TARGETARCH:-amd64}"; \
-    apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates >/dev/null; \
+    apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates zip gettext-base >/dev/null; \
     cd /tmp; \
     f="helm-${HELM_VERSION}-linux-${arch}.tar.gz"; \
     curl -fsSLO "https://get.helm.sh/$f"; \
