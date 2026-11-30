@@ -1,5 +1,6 @@
 /* VeroMesh Administration: the install's licence, its usage reports, notices to owners, the
-   MCP gateway's systems and the roll-up of DataHub's lineage to system flows. Administrators only.
+   MCP gateway's systems, the roll-up of DataHub's lineage to system flows and the governance
+   settings. Administrators only.
    Plain JavaScript, no build step; sign-in, the API helper and the licence banner are in
    /common/vm.js. Every value from the API is written with textContent, never as HTML. */
 "use strict";
@@ -156,7 +157,8 @@ async function downloadReport(month) {
 
 function fillUsageForm(s) {
   const m = s.mail;
-  $("#u-tz").value = s.timeZone;
+  $("#u-customer").value = s.customerName || "";
+  $("#u-tz").textContent = `Months end at midnight in the install's time zone, ${s.timeZone} (set on Governance).`;
   $("#u-adapter").value = m.adapter;
   $("#u-to").value = m.to;
   $("#u-from").value = m.from;
@@ -181,7 +183,7 @@ function showAdapterFields() {
 async function saveUsage(ev) {
   ev.preventDefault();
   const body = {
-    timeZone: $("#u-tz").value.trim(),
+    customerName: $("#u-customer").value.trim(),
     mail: {
       adapter: $("#u-adapter").value,
       to: $("#u-to").value.trim(),
@@ -409,6 +411,104 @@ function wireGateway() {
   });
 }
 
+// ------------------------------------------------------------------ governance
+
+const CADENCE = [
+  ["default", "Any other fact"],
+  ["ownershipFields", "Who owns or stewards something"],
+  ["authorities", "Authorities and their limits"],
+  ["co-approvals", "Co-approvals"],
+  ["people", "People"],
+  ["roles", "Roles"],
+  ["ai-use-cases", "AI use cases"],
+];
+const gov = { builtIn: null };
+
+function checks(box, fields, chosen, name, labels) {
+  box.replaceChildren(...fields.map((f) => {
+    const l = el("label", "inline");
+    const c = el("input");
+    c.type = "checkbox";
+    c.name = name;
+    c.value = f;
+    c.checked = chosen.includes(f);
+    l.append(c, document.createTextNode(" " + ((labels && labels[f]) || f)));
+    return l;
+  }));
+}
+
+const checked = (box) => Array.from(box.querySelectorAll("input:checked")).map((c) => c.value);
+
+function fillGovernance(g) {
+  gov.builtIn = g.builtIn;
+  $("#g-usecase").value = String(g.requireUseCase);
+  $("#g-impact").value = g.unmappedImpact;
+  $("#g-attested").textContent = g.requireAttested
+    ? "The facts behind an agent's authority must be attested and current. This is not set here."
+    : "Attested facts are NOT required: this install is for demonstrations on unreviewed data (VEROMESH_DECISION_REQUIRES_ATTESTED). This is not set here.";
+  $("#g-attested").className = g.requireAttested ? "meta" : "message error";
+  checks($("#g-people"), g.peopleFields, g.personalFields, "people", g.peopleFieldLabels);
+  const same = g.agentPersonalFields === null;
+  $("#g-agents-same").checked = same;
+  checks($("#g-agents"), g.peopleFields, same ? g.personalFields : g.agentPersonalFields, "agents", g.peopleFieldLabels);
+  $("#g-agents").hidden = same;
+  $("#g-agents-lead").hidden = same;
+  $("#g-querylog").value = g.queryLog;
+  $("#g-tz").value = g.timeZone;
+  $("#g-objection").value = String(g.objectionBusinessDays);
+  $("#g-notice").value = String(g.decisionNoticeDays);
+  $("#g-cadence").replaceChildren(...CADENCE.map(([k, label]) => {
+    const l = el("label", null, label);
+    const i = el("input");
+    i.type = "number";
+    i.min = "7";
+    i.max = "1825";
+    i.step = "1";
+    i.required = true;
+    i.dataset.key = k;
+    i.value = String(g.cadenceDays[k]);
+    l.append(i);
+    return l;
+  }));
+}
+
+async function showGovernance() {
+  try { fillGovernance(await api("/api/v1/governance/settings")); } catch (e) { say(e.message, "error"); }
+}
+
+function wireGovernance() {
+  $("#g-agents-same").addEventListener("change", () => {
+    const same = $("#g-agents-same").checked;
+    $("#g-agents").hidden = same;
+    $("#g-agents-lead").hidden = same;
+  });
+  $("#g-defaults").addEventListener("click", () => {
+    if (!gov.builtIn) return;
+    $("#g-objection").value = String(gov.builtIn.objectionBusinessDays);
+    $("#g-notice").value = String(gov.builtIn.decisionNoticeDays);
+    document.querySelectorAll("#g-cadence input").forEach((i) => { i.value = String(gov.builtIn.cadenceDays[i.dataset.key]); });
+    say("The owners' rules as shipped are filled in: save to use them.", "ok");
+  });
+  $("#governance-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const cadence = {};
+    document.querySelectorAll("#g-cadence input").forEach((i) => { cadence[i.dataset.key] = Number(i.value); });
+    const body = {
+      requireUseCase: $("#g-usecase").value === "true",
+      unmappedImpact: $("#g-impact").value,
+      personalFields: checked($("#g-people")),
+      agentPersonalFields: $("#g-agents-same").checked ? null : checked($("#g-agents")),
+      queryLog: $("#g-querylog").value,
+      timeZone: $("#g-tz").value.trim(),
+      objectionBusinessDays: Number($("#g-objection").value),
+      decisionNoticeDays: Number($("#g-notice").value),
+      cadenceDays: cadence,
+    };
+    try { fillGovernance(await api("/api/v1/governance/settings", { method: "PUT", body })); say("Governance settings saved; they are on the decision log.", "ok"); }
+    catch (e) { say(e.message, "error"); }
+  });
+}
+
 // ------------------------------------------------------------------ lineage
 
 const REASON = { nightly: "Nightly", "lineage changed": "After DataHub reported lineage changes", requested: "Run from here" };
@@ -493,7 +593,7 @@ function wireLineage() {
 
 // ------------------------------------------------------------------ tabs and start
 
-const SHOW = { licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, lineage: showLineage };
+const SHOW = { licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, lineage: showLineage, governance: showGovernance };
 
 function openTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
@@ -525,6 +625,7 @@ async function start() {
     wireNotices();
     wireGateway();
     wireLineage();
+    wireGovernance();
     licenceBanner();
     openTab(SHOW[location.hash.slice(1)] ? location.hash.slice(1) : "licence");
   } catch (e) {

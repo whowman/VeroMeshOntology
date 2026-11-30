@@ -20,3 +20,11 @@
 .gw-tool .gw-map[hidden] { display: none; }
 .gw-tool .gw-map .wide { grid-column: 1 / -1; }
 .gw-save { margin-top: 18px; display: flex; gap: 10px; }
+#governance-form .section, #governance-form .checks, #governance-form .cadence, #governance-form label.inline { grid-column: 1 / -1; }
+#governance-form .section { margin: 18px 0 0; }
+#governance-form .section:first-child { margin-top: 0; }
+.checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.checks[hidden] { display: none; }
+.settings label.inline { flex-direction: row; align-items: center; gap: 6px; color: var(--text); }
+.cadence { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; align-items: end; }
+.cadence label { display: flex; flex-direction: column; gap: 4px; }

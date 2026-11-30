@@ -75,7 +75,8 @@ api:
 
   # The customer's time zone (an IANA name such as America/New_York): the calendar
   # for authority validity dates, per-day limits and measures periods. Timestamps
-  # are stored in UTC either way.
+  # are stored in UTC either way. A starting value: administrators change it on
+  # Administration > Governance.
   timeZone: UTC
 
   # Where people reach this install (https://ontology.example.com), for the links in
@@ -85,6 +86,7 @@ api:
   # Need to know: the People fields readers and agents do not see, comma-separated.
   # Empty: email, employeeId and reportsTo (they see names and roles filled); add "name"
   # to withhold names too. agentPersonalFields, when set, applies to agents instead.
+  # Starting values: administrators change them on Administration > Governance.
   needToKnow:
     personalFields: ""
     agentPersonalFields: ""
@@ -109,7 +111,7 @@ api:
   # Usage page in Administration) it is also sent to VeroMesh. See service/README.md, "Usage report".
   usage:
     installId: ""          # empty: one is generated and kept on first use
-    customerName: ""
+    customerName: ""       # a starting value: changed on Administration > Usage
     hosting: self-hosted   # or hosted (VeroMesh runs the install)
     licensedTier: ""       # small, medium, large or extra-large, until the licence file
     # The install's Ed25519 signing key (PEM, PKCS#8). Empty existingSecret: the chart

@@ -48,6 +48,7 @@ from . import (
     meetings,
     modelmeasures,
     notify,
+    policy,
     proposals,
     publish,
     querylog,
@@ -239,9 +240,14 @@ def create_app(
         gcsetup.after_startup()  # libraries loaded: full collections need not visit them again
         if s.warm_on_start:
             threading.Thread(target=warm_planner, args=(app, s), name="veromesh-warm", daemon=True).start()
-        job = usage.Job(lambda: usage_of(app), s.usage_interval_s).start() if s.usage_job else None
+        governed(app)  # the governance settings in force before the first request or job
+        job = (
+            usage.Job(lambda: (governed(app), usage_of(app))[1], s.usage_interval_s).start()
+            if s.usage_job
+            else None
+        )
         notices = (
-            usage.Job(lambda: notifier_of(app), s.notify_interval_s, delay=90.0).start()
+            usage.Job(lambda: (governed(app), notifier_of(app))[1], s.notify_interval_s, delay=90.0).start()
             if s.notify_job
             else None
         )
@@ -306,6 +312,22 @@ def create_app(
             u.licensing = licence.Licensing(u, c)
             a.state.usage = u
         return a.state.usage
+
+    def policy_of(a: FastAPI) -> policy.Policy:
+        """The governance settings administrators set (built on first use, kept with the app)."""
+        if getattr(a.state, "policy", None) is None:
+            a.state.policy = policy.Policy(
+                usage_of(a).store, a.state.decision_log, a.state.settings or get_settings()
+            )
+        return a.state.policy
+
+    def governed(a: FastAPI) -> Settings:
+        """The settings with the governance settings in force (the environment's if unreadable)."""
+        try:
+            return policy_of(a).effective()
+        except Exception:  # noqa: BLE001 — the settings store is away: serve with the install's
+            log.exception("could not read the governance settings")
+            return a.state.settings or get_settings()
 
     def notifier_of(a: FastAPI) -> notify.Notifier:
         """Notices to owners (built on first use, kept with the app)."""
@@ -391,7 +413,7 @@ def create_app(
     Svc = Annotated[VeromeshService, Depends(svc)]
 
     def cfg(request: Request) -> Settings:
-        return request.app.state.settings or get_settings()
+        return governed(request.app)
 
     Cfg = Annotated[Settings, Depends(cfg)]
 
@@ -688,6 +710,24 @@ def create_app(
 
     # ------------------------------------------------------------------ provenance and governance
     # (declared before the per-type routes, which would otherwise match these paths)
+
+    @app.get("/api/v1/governance/settings", dependencies=need(auth.ADMIN), tags=["governance"])
+    def governance_settings_get() -> dict:
+        """The governance settings administrators set (Administration > Governance): the decision
+        check's rules, need to know, query logging, the time zone, and the owners' objection
+        window, re-attestation cadence and decision notices; with the People fields to choose
+        from and the values the code shipped with (``builtIn``)."""
+        return policy_of(app).view()
+
+    @app.put("/api/v1/governance/settings", dependencies=need(auth.ADMIN), tags=["governance"])
+    def governance_settings_put(who: Who, dl: Log, body: Annotated[dict, Body()]) -> dict:
+        """Change governance settings (only what is given changes). Each change goes on the
+        decision log with what it was before; every copy of the service applies it within a few
+        seconds."""
+        try:
+            return policy_of(app).put(body, by=who.subject, decision_log=dl)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.get("/api/v1/governance", dependencies=need(auth.READ), tags=["governance"])
     def governance() -> dict:
@@ -1298,9 +1338,13 @@ def create_app(
 
     @app.put("/api/v1/usage/settings", dependencies=need(auth.ADMIN), tags=["usage"])
     def usage_put_settings(u: Use, body: Annotated[dict, Body()]) -> dict:
-        """Change ``timeZone`` (an IANA name) and ``mail`` (adapter off, smtp, sendmail or m365;
-        ``to``, ``from`` and the adapter's own settings). Only what is given changes."""
-        return u.put_settings(body)
+        """Change ``customerName`` (on the reports), ``timeZone`` (the install's, an IANA name; also
+        on Administration > Governance) and ``mail`` (adapter off, smtp, sendmail or m365; ``to``,
+        ``from`` and the adapter's own settings). Only what is given changes."""
+        out = u.put_settings(body)
+        if "timeZone" in body:
+            policy_of(app).current(fresh=True)  # the install's calendar follows at once
+        return out
 
     @app.post("/api/v1/usage/settings/test", dependencies=need(auth.ADMIN), tags=["usage"])
     def usage_test_mail(u: Use) -> dict:

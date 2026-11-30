@@ -87,12 +87,9 @@ Roles come from the token's roles claim (`VEROMESH_OIDC_ROLES_CLAIM`, with an op
 
 ## Need to know
 
-Readers and agents see who fills which role, but not people's personal details: by default a person's email, employee ID and reporting line are withheld from them and named under `withheld`. Stewards, connectors and administrators see everything. Each organization decides what else is withheld:
+Readers and agents see who fills which role, but not people's personal details: by default a person's email, employee ID and reporting line are withheld from them and named under `withheld`. Stewards, connectors and administrators see everything. Each organization decides what else is withheld, on **Administration > Governance** (*Need to know*): the People fields readers do not see, and, unless agents see the same as readers, a different list for agents (for example names shown to readers but not to agents). Each change is on the decision log.
 
-- `VEROMESH_PERSONAL_FIELDS` (Helm `api.needToKnow.personalFields`): the People fields withheld from readers and agents, comma-separated. Add `name` to withhold names too: `email,employeeId,reportsTo,name`.
-- `VEROMESH_AGENT_PERSONAL_FIELDS` (Helm `api.needToKnow.agentPersonalFields`): a different list for agents, for example names shown to readers but not to agents.
-
-Roles filled always stay answerable, so the decision check and the steward screen work either way. `GET /api/v1/schema` marks the fields withheld from the caller as `personal`. A setting that names no People field stops the service at start.
+The starting values can be set at install: `VEROMESH_PERSONAL_FIELDS` and `VEROMESH_AGENT_PERSONAL_FIELDS` (Helm `api.needToKnow.personalFields` and `agentPersonalFields`). Roles filled always stay answerable, so the decision check and the steward screen work either way. `GET /api/v1/schema` marks the fields withheld from the caller as `personal`.
 
 ## AI agents
 
@@ -136,6 +133,16 @@ When two sources disagree, the category decides which value wins in the effectiv
 
 To write: credentials each connector needs in the source system (Workday API client and integration system user; Entra ID application permissions `User.Read.All`, `GroupMember.Read.All`, `Application.Read.All`), running them as CronJobs, and what to do when a run reports problems. See `docs/connectors.md`.
 
+# Governance settings
+
+The rules VeroMesh governs by are set on **Administration > Governance**. Each change goes on the decision log with what it was before, and every copy of VeroMesh applies it within a few seconds, without a restart. Until an administrator changes them, they are as the install set them (the `VEROMESH_*` settings in `service/README.md`).
+
+- **The decision check:** whether an agent with no approved AI use case for the action is refused (turn this on once the governance board's use cases are loaded), and whether an action with no mapped impact consults the owners of its process or is allowed. Whether the facts behind an agent's authority must be attested is shown but not set here: it is off only on installs for demonstrations on unreviewed data (`VEROMESH_DECISION_REQUIRES_ATTESTED`).
+- **Need to know:** see *Need to know* above.
+- **Query logging:** whose reads go on the decision log: agents' (the default, with the purpose they state), everyone's, or none.
+- **Time zone:** the calendar people reason in: validity dates, per-day limits, measures periods and the usage report's month.
+- **Owners' attestations:** the business days owners have to object to what a steward recorded for them in a meeting (default five; more than the reminder on Notices), how many days owners are told of a decision waiting for them (default 14), and how often each kind of fact must be attested again before the decision check stops relying on it (authorities and co-approvals 90 days; people, roles and who owns or stewards something 180; AI use cases and everything else 365). **Owners' rules as shipped** fills in the defaults.
+
 # Notices to owners
 
 When a steward records in a meeting what owners confirmed (User Guide, *Attesting in meetings*), each owner is told what was recorded and until when they may object, with one reminder. Set it up on **Administration > Notices**:
@@ -145,7 +152,7 @@ When a steward records in a meeting what owners confirmed (User Guide, *Attestin
 - **Reminder:** none, or after one to four business days (default three).
 - **Decisions waiting for owners:** when an agent's action needs an owner's approval (above a materiality threshold or the agent's limit, or a tool call the MCP gateway holds), each person filling a consulted role is told what the agent asks, for whom and why they are asked. In Teams the card has **Approve** and **Reject**; by email it links to the steward screen. Set to "Steward screen only" to turn this off.
 
-Email goes through the mail adapter set on Administration > Usage, to each person's email in the model. Links in notices go to `VEROMESH_PUBLIC_URL` (Helm `api.publicUrl`). Teams needs a bot registered in your Microsoft tenant (a free Azure Bot registration, whatever cloud VeroMesh runs on) and the VeroMesh app installed for owners by a Teams administrator: see `deploy/teams/README.md`. Every notice sent is on the decision log; a notice that cannot be sent is retried every hour, and the Meetings tab says why. Decision notices are sent straight after the decision and cover decisions of the last 14 days.
+Email goes through the mail adapter set on Administration > Usage, to each person's email in the model. Links in notices go to `VEROMESH_PUBLIC_URL` (Helm `api.publicUrl`). Teams needs a bot registered in your Microsoft tenant (a free Azure Bot registration, whatever cloud VeroMesh runs on) and the VeroMesh app installed for owners by a Teams administrator: see `deploy/teams/README.md`. Every notice sent is on the decision log; a notice that cannot be sent is retried every hour, and the Meetings tab says why. Decision notices are sent straight after the decision and cover decisions of the last 14 days (Administration > Governance).
 
 # Replicas and failover
 
