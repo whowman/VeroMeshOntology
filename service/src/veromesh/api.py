@@ -337,6 +337,8 @@ def create_app(
                 lambda: svc_.datahub.datasets_with_lineage(),
                 base=c.instance_base,
                 ontology_dir=c.ontology_dir,
+                settings_store=usage_of(a).store,
+                decision_log=a.state.decision_log,
             )
         return a.state.lineage
 
@@ -825,16 +827,35 @@ def create_app(
 
     @app.get("/api/v1/catalog/lineage", dependencies=need(auth.READ), tags=["systems"])
     def lineage_status() -> dict:
-        """The last roll-up of DataHub's lineage to system flows: when and why it ran, how many
-        datasets it read and placed on systems, the flows it found, the platforms no system
-        claims, and whether a roll-up is waiting for lineage changes to settle."""
+        """The roll-up of DataHub's lineage to system flows: whether it is on, the last run (when
+        and why it ran, how many datasets it read and placed on systems, the flows it found, the
+        platforms no system claims, its problems or error), and the changes reported since this
+        copy of the service started."""
         job = getattr(app.state, "lineage_job", None)
-        last = getattr(getattr(app.state, "lineage", None), "last", None)
-        return {"job": job is not None, "changesSeen": job.changes if job else 0, "last": last}
+        lin = lineage_of(app)
+        return {
+            **lin.settings(),
+            "job": job is not None,
+            "changesSeen": job.changes if job else 0,
+            "last": lin.last,
+        }
+
+    @app.get("/api/v1/catalog/lineage/settings", dependencies=need(auth.ADMIN), tags=["systems"])
+    def lineage_settings_get() -> dict:
+        """Whether the roll-up runs nightly and after changes (``enabled``)."""
+        return lineage_of(app).settings()
+
+    @app.put("/api/v1/catalog/lineage/settings", dependencies=need(auth.ADMIN), tags=["systems"])
+    def lineage_settings_put(who: Who, body: Annotated[dict, Body()]) -> dict:
+        """Turn the roll-up on or off (``enabled``); the change is on the decision log."""
+        try:
+            return lineage_of(app).put_settings(body, by=who.subject)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.post("/api/v1/catalog/lineage/run", dependencies=need(auth.ADMIN), tags=["systems"])
     def lineage_run() -> dict:
-        """Roll DataHub's lineage up to system flows now (otherwise nightly, and after changes)."""
+        """Roll DataHub's lineage up to system flows now, whether or not it is on."""
         try:
             return lineage_of(app).run("requested")
         except Exception as e:  # noqa: BLE001 — DataHub unreachable, or refused
@@ -848,12 +869,11 @@ def create_app(
     )
     def lineage_changed(body: Annotated[dict | None, Body()] = None) -> dict:
         """DataHub says lineage changed (deploy/datahub-actions sends this): the flows are rolled
-        up again once changes have settled. ``urns``: the datasets that changed (counted)."""
+        up again once changes have settled. ``urns``: the datasets that changed (counted).
+        While the roll-up is off the report is accepted and ignored (``ignored``)."""
         job = getattr(app.state, "lineage_job", None)
-        if job is None:
-            raise HTTPException(
-                409, "The lineage job is off: set api.lineage.enabled (VEROMESH_LINEAGE_JOB)."
-            )
+        if job is None or not lineage_of(app).enabled:
+            return {"ignored": "The lineage roll-up is off (Administration > Lineage)."}
         n = len((body or {}).get("urns") or []) or 1
         return {"rollUpInSeconds": round(job.changed(n)), "changesSeen": job.changes}
 

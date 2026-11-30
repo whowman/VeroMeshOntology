@@ -276,7 +276,7 @@ veromesh-connect datahub-lineage import --url https://datahub-gms:8080 [--page-s
 - **Reads** DataHub's OpenAPI v3: every dataset (`/openapi/v3/entity/dataset`, scrolled in pages) with its `upstreamLineage` and `dataPlatformInstance` aspects. It only reads.
 - **Writes**, as source `datahub-lineage` (category `catalog`), only the roll-up: for each system, the systems its datasets' lineage shows it sending data to (`lineageFlowsToSystems`), wherever a dataset on one system has an upstream on another. The datasets themselves are not loaded, so a catalog of 100,000 datasets becomes a few dozen facts. Each run replaces the last, so a flow that leaves the lineage stops being observed. The flows join `GET /api/v1/flows` and are compared with the declared ones (docs/meta-model.md, "System flows").
 - **Counted, not loaded:** datasets on platforms no system claims, named in the run's summary with their counts (add the platform to a system to place them).
-- **When to run it:** where VeroMesh can reach DataHub, you need not: the service does the same roll-up itself, nightly and soon after DataHub Actions reports a lineage change (`api.lineage.enabled`; deploy/datahub-actions/README.md). Use the connector where it cannot, nightly or after lineage changes.
+- **When to run it:** where VeroMesh can reach DataHub, you need not: the service does the same roll-up itself, nightly and soon after DataHub Actions reports a lineage change (turned on in Administration > Lineage; deploy/datahub-actions/README.md). Use the connector where it cannot, nightly or after lineage changes.
 
 ### SAP LeanIX (capabilities)
 

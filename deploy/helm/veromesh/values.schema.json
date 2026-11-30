@@ -82,7 +82,6 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "enabled": {"type": "boolean"},
             "intervalSeconds": {"type": "integer", "minimum": 300},
             "debounceSeconds": {"type": "integer", "minimum": 5}
           }

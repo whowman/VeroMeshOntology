@@ -56,7 +56,7 @@ def app(service):
         ]
     )
     service.datahub = catalog
-    settings = Settings(rdf_store="memory", auth_disabled=True, lineage_job=True, lineage_debounce_s=0.3)
+    settings = Settings(rdf_store="memory", auth_disabled=True, lineage_debounce_s=0.3)
     a = create_app(service, settings)
     with TestClient(a) as c:
         cs = c.post(f"{API}/changesets", json={"source": "cmdb"}).json()["id"]
@@ -74,6 +74,7 @@ def app(service):
             json={"items": [{"type": "systems", "op": "upsert", "entity": s} for s in systems]},
         )
         assert c.post(f"{API}/changesets/{cs}/commit").status_code == 200
+        assert c.put(f"{API}/catalog/lineage/settings", json={"enabled": True}).json() == {"enabled": True}
         yield c, catalog
 
 
@@ -87,7 +88,7 @@ def test_a_roll_up_writes_the_flows_and_says_what_it_found(app):
     kinds = {(m["kind"], m["from"], m["to"]) for m in flows["mismatches"]}
     assert kinds == {("undeclared-flow", "ERP", "LAKE"), ("declared-flow-not-observed", "LAKE", "ERP")}
     status = c.get(f"{API}/catalog/lineage").json()
-    assert status["job"] and status["last"]["flows"] == {"ERP": {"LAKE": 1}}
+    assert status["enabled"] and status["job"] and status["last"]["flows"] == {"ERP": {"LAKE": 1}}
     assert "datahub-lineage" in str(c.get(f"{API}/sources").json())
 
 
@@ -121,10 +122,38 @@ def test_a_flow_that_leaves_the_lineage_stops_being_observed(app):
 def test_without_catalog_platforms_nothing_is_written(service):
     service.datahub = Catalog([ds("oracle", "x.y.z")])
     with TestClient(create_app(service, Settings(rdf_store="memory", auth_disabled=True))) as c:
-        out = c.post(f"{API}/catalog/lineage/run").json()
+        out = c.post(f"{API}/catalog/lineage/run").json()  # a run on request works while it is off
         assert not out["written"] and "Catalog platforms" in out["problems"][0]
-        r = c.post(f"{API}/catalog/lineage/changed")
-        assert r.status_code == 409 and "VEROMESH_LINEAGE_JOB" in r.json()["detail"]
+        assert c.get(f"{API}/catalog/lineage").json()["last"]["problems"] == out["problems"]
+
+
+def test_it_is_off_until_an_administrator_turns_it_on(app):
+    c, catalog = app
+    assert c.put(f"{API}/catalog/lineage/settings", json={"enabled": False}).json() == {"enabled": False}
+    r = c.post(f"{API}/catalog/lineage/changed", json={"urns": [LAKE]})
+    assert r.status_code == 202 and "Administration > Lineage" in r.json()["ignored"]
+    time.sleep(0.6)
+    assert catalog.reads == 0 and c.get(f"{API}/catalog/lineage").json()["changesSeen"] == 0
+    assert c.put(f"{API}/catalog/lineage/settings", json={"enabled": "yes"}).status_code == 422
+    assert c.put(f"{API}/catalog/lineage/settings", json={"interval": 5}).status_code == 422
+    changes = [
+        e
+        for e in c.get(f"{API}/decisions", params={"kind": "configuration"}).json()
+        if e.get("setting") == "lineage"
+    ]
+    assert [e["value"]["enabled"] for e in changes][-2:] == [True, False]
+
+
+def test_a_failed_read_is_shown(app):
+    c, catalog = app
+
+    def down(page_size=500):
+        raise ConnectionError("DataHub unreachable")
+
+    catalog.datasets_with_lineage = down
+    r = c.post(f"{API}/catalog/lineage/run")
+    assert r.status_code == 502 and "DataHub unreachable" in r.json()["detail"]
+    assert c.get(f"{API}/catalog/lineage").json()["last"]["error"] == "DataHub unreachable"
 
 
 def test_two_systems_claiming_one_platform_are_a_problem():
@@ -137,3 +166,11 @@ def test_two_systems_claiming_one_platform_are_a_problem():
     )
     assert out["problems"] == ["systems A and B both claim catalog platform urn:li:dataPlatform:databricks"]
     assert out["placed"] == 0
+
+
+def test_administration_has_a_lineage_tab(app):
+    c, _ = app
+    page = c.get("/admin/").text
+    assert 'data-tab="lineage"' in page and 'id="lineage-form"' in page and 'id="l-run"' in page
+    js = c.get("/admin/app.js").text
+    assert "/api/v1/catalog/lineage/settings" in js and "lineage: showLineage" in js

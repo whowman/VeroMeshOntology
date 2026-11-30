@@ -127,9 +127,9 @@ class Settings(BaseSettings):
     gateway_job: bool = True
     gateway_interval_s: float = 60.0
     # DataHub's lineage rolled up to system flows (lineage.py): nightly and, once changes have
-    # settled, after DataHub Actions says lineage changed. Off until the systems in DataHub
-    # have catalog platforms.
-    lineage_job: bool = False
+    # settled, after DataHub Actions says lineage changed, while an administrator has it on
+    # (Administration > Lineage; off until then).
+    lineage_job: bool = True
     lineage_interval_s: float = 86400.0
     lineage_debounce_s: float = 120.0
     # The Teams channel (teams.py): the VeroMesh bot's Entra application ID and client

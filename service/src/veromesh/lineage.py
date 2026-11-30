@@ -3,13 +3,17 @@
 The service rolls DataHub's dataset lineage up to flows between systems itself, using the
 DataHub connection it already has (``VEROMESH_DATAHUB_GMS_URL``, ``VEROMESH_DATAHUB_TOKEN``):
 
+Administrators turn it on and off in Administration > Lineage (``PUT /api/v1/catalog/lineage/
+settings``, on the decision log); it is off until then, because the systems need their catalog
+platforms first. While it is on it runs:
+
 - **when lineage changes:** DataHub Actions (``deploy/datahub-actions``) calls
   ``POST /api/v1/catalog/lineage/changed`` whenever a dataset's upstream lineage or platform
   instance changes; the service waits for the changes to settle (``lineage_debounce_s``,
   default two minutes, so a dbt or ingestion run that touches a thousand datasets causes one
   roll-up, not a thousand) and then rolls the lineage up;
 - **every night** (``lineage_interval_s``), in case an event was missed;
-- **on request:** ``POST /api/v1/catalog/lineage/run``.
+- **on request:** ``POST /api/v1/catalog/lineage/run`` (also while it is off).
 
 The roll-up is the same as the ``datahub-lineage`` connector's (connectors/.../
 datahub_lineage.py), which remains for installs where VeroMesh cannot reach DataHub: every
@@ -38,6 +42,20 @@ SOURCE = "datahub-lineage"
 DATASET_URN = re.compile(r"^urn:li:dataset:\(urn:li:dataPlatform:([^,]+),(.+),([^,)]+)\)$")
 INSTANCE_URN = re.compile(r"^urn:li:dataPlatformInstance:\(urn:li:dataPlatform:([^,]+),(.+)\)$")
 WATCHED = ("upstreamLineage", "dataPlatformInstance")  # the aspects whose change matters
+SETTING = "lineage"  # {"enabled": bool}, in the install's settings
+LAST = "lineage.last"  # the last roll-up, so every copy of the service shows the same
+
+
+def check_settings(value: dict | None) -> dict:
+    """The lineage settings, complete and checked (ValueError says what is wrong)."""
+    out = {"enabled": False}
+    for k, v in (value or {}).items():
+        if k not in out:
+            raise ValueError(f"There is no lineage setting '{k}'.")
+        out[k] = v
+    if not isinstance(out["enabled"], bool):
+        raise ValueError("enabled must be true (roll up nightly and after changes) or false.")
+    return out
 
 
 def platform_key(value: str) -> tuple[str, str | None] | None:
@@ -131,22 +149,74 @@ class Lineage:
     """Rolls DataHub's lineage up to system flows and writes them as source datahub-lineage."""
 
     def __init__(
-        self, store, datasets: Callable[[], Iterable[dict]], *, base: str, ontology_dir: str
+        self,
+        store,
+        datasets: Callable[[], Iterable[dict]],
+        *,
+        base: str,
+        ontology_dir: str,
+        settings_store=None,
+        decision_log=None,
     ) -> None:
         self.store, self.datasets, self.base, self.ontology_dir = store, datasets, base, ontology_dir
-        self.last: dict | None = None
+        self.settings_store, self.log = settings_store, decision_log
+        self._last: dict | None = None  # without a settings store (tests)
         self._lock = threading.Lock()
+
+    # ------------------------------------------------------------ settings
+
+    def settings(self) -> dict:
+        stored = self.settings_store.setting(SETTING) if self.settings_store is not None else None
+        return check_settings(stored or {})
+
+    @property
+    def enabled(self) -> bool:
+        return self.settings()["enabled"]
+
+    def put_settings(self, body: dict, *, by: str | None = None) -> dict:
+        out = check_settings({**self.settings(), **(body or {})})
+        if self.settings_store is None:
+            raise ValueError("This install keeps no settings.")
+        self.settings_store.put_setting(SETTING, out)
+        if self.log is not None:
+            self.log.append(
+                {
+                    "kind": "configuration",
+                    "setting": SETTING,
+                    "value": out,
+                    "outcome": "changed",
+                    "subject": by or "unknown",
+                }
+            )
+        return out
+
+    @property
+    def last(self) -> dict | None:
+        if self.settings_store is not None:
+            return self.settings_store.setting(LAST)
+        return self._last
+
+    def _keep(self, out: dict) -> dict:
+        self._last = out
+        if self.settings_store is not None:
+            self.settings_store.put_setting(LAST, out)
+        return out
+
+    # ------------------------------------------------------------ the roll-up
 
     def run(self, reason: str = "requested") -> dict:
         with self._lock:  # one roll-up at a time in this copy of the service
             started = datetime.now(UTC).isoformat(timespec="seconds")
             systems = changesets.list_entities(self.store, "systems", self.base)
-            out = rollup(self.datasets(), systems)
+            try:
+                out = rollup(self.datasets(), systems)
+            except Exception as e:
+                self._keep({"reason": reason, "at": started, "written": False, "error": str(e)})
+                raise
             out.update(reason=reason, at=started)
             if out["problems"]:
                 out["written"] = False
-                self.last = out
-                return out
+                return self._keep(out)
             if SOURCE not in P.categories(self.store):
                 P.register_source(
                     self.store, SOURCE, "catalog", None, "DataHub's dataset lineage, rolled up to systems"
@@ -172,7 +242,7 @@ class Lineage:
                 changesets.add_items(self.store, cs["id"], items)
             report = changesets.commit(self.store, cs["id"], base=self.base, ontology_dir=self.ontology_dir)
             out.update(written=True, changeset=cs["id"], committed=report.get("status", "committed"))
-            self.last = out
+            self._keep(out)
             log.info(
                 "lineage roll-up (%s): %s flows from %s datasets",
                 reason,
@@ -183,7 +253,8 @@ class Lineage:
 
 
 class Job:
-    """Runs the roll-up nightly, and after lineage changes once they have settled."""
+    """Runs the roll-up nightly, and after lineage changes once they have settled, while an
+    administrator has it on (changes reported while it is off are not kept)."""
 
     def __init__(self, make: Callable[[], Lineage], interval: float, debounce: float) -> None:
         self._make, self.interval, self.debounce = make, interval, debounce
@@ -227,6 +298,8 @@ class Job:
             self._due = self._first = None
             self._next = now + self.interval
             try:
-                self._make().run(reason)
+                lin = self._make()
+                if lin.enabled:
+                    lin.run(reason)
             except Exception:  # noqa: BLE001 — logged; the next change or night tries again
                 log.exception("lineage roll-up failed")

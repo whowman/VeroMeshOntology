@@ -943,12 +943,11 @@ def test_need_to_know_setting():
     assert e["VEROMESH_AGENT_PERSONAL_FIELDS"]["value"] == "email"
 
 
-def test_the_lineage_roll_up_is_off_until_enabled():
+def test_the_lineage_roll_up_is_tuned_in_helm_and_turned_on_in_administration():
     def env(*sets):
         c = one(render(sets=sets), "Deployment")["spec"]["template"]["spec"]["containers"][0]
         return {e["name"]: e.get("value") for e in c.get("env", [])}
 
-    assert "VEROMESH_LINEAGE_JOB" not in env()
-    on = env("api.lineage.enabled=true", "api.lineage.debounceSeconds=60")
-    assert on["VEROMESH_LINEAGE_JOB"] == "true" and on["VEROMESH_LINEAGE_DEBOUNCE_S"] == "60"
-    assert on["VEROMESH_LINEAGE_INTERVAL_S"] == "86400"
+    e = env("api.lineage.debounceSeconds=60")
+    assert "VEROMESH_LINEAGE_JOB" not in e  # on or off is an administrator's setting
+    assert e["VEROMESH_LINEAGE_DEBOUNCE_S"] == "60" and e["VEROMESH_LINEAGE_INTERVAL_S"] == "86400"

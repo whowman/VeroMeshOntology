@@ -4,15 +4,14 @@ VeroMesh rolls DataHub's dataset lineage up to flows between systems (Phase 2, s
 
 ## 1. Turn on the roll-up in VeroMesh
 
-Give each system whose datasets are in DataHub its **catalog platforms** (Systems sheet, "Catalog platforms": a platform such as `databricks`, or a platform and instance such as `oracle/fusion_prod`). Then:
+Give each system whose datasets are in DataHub its **catalog platforms** (Systems sheet, "Catalog platforms": a platform such as `databricks`, or a platform and instance such as `oracle/fusion_prod`). Then, in **Administration > Lineage**:
 
-```bash
-helm upgrade veromesh deploy/helm/veromesh --reuse-values --set api.lineage.enabled=true
-curl -X POST https://<veromesh>/api/v1/catalog/lineage/run -H "Authorization: Bearer <admin token>"   # once, now
-curl https://<veromesh>/api/v1/catalog/lineage                                                       # what it found
-```
+1. **Run now**, and check what it found: the datasets placed on systems, the flows between systems, and the platforms no system claims.
+2. Set it **On** and save. It then runs nightly and after lineage changes. Turning it on or off is on the decision log.
 
-VeroMesh reads DataHub with the connection it already has (`VEROMESH_DATAHUB_GMS_URL`, `VEROMESH_DATAHUB_TOKEN`). `api.lineage.intervalSeconds` (default a day) and `api.lineage.debounceSeconds` (default 120: how long lineage must be quiet before a roll-up, and at most ten times that after the first change) tune it.
+The same through the API: `POST /api/v1/catalog/lineage/run`, `PUT /api/v1/catalog/lineage/settings` with `{"enabled": true}` (administrators), and `GET /api/v1/catalog/lineage`.
+
+VeroMesh reads DataHub with the connection it already has (`VEROMESH_DATAHUB_GMS_URL`, `VEROMESH_DATAHUB_TOKEN`). `api.lineage.intervalSeconds` (default a day) and `api.lineage.debounceSeconds` (default 120: how long lineage must be quiet before a roll-up, and at most ten times that after the first change) tune it in Helm. While the roll-up is off, the changes DataHub reports are accepted and ignored.
 
 ## 2. Run the pipeline in DataHub Actions
 

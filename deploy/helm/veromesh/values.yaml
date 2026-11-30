@@ -89,12 +89,11 @@ api:
     personalFields: ""
     agentPersonalFields: ""
 
-  # DataHub's dataset lineage rolled up to flows between systems (Phase 2; docs/connectors.md,
-  # "Keeping flows current"): nightly, and once changes settle after DataHub Actions reports
-  # a lineage change (deploy/datahub-actions). Turn on once the systems in DataHub have
-  # catalog platforms.
+  # DataHub's dataset lineage rolled up to flows between systems (Phase 2; docs/connectors.md):
+  # nightly, and once changes settle after DataHub Actions reports a lineage change
+  # (deploy/datahub-actions). An administrator turns it on in Administration > Lineage once
+  # the systems have catalog platforms; these only tune it.
   lineage:
-    enabled: false
     intervalSeconds: 86400
     debounceSeconds: 120
 

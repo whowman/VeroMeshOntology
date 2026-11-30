@@ -23,6 +23,7 @@
   <button role="tab" data-tab="usage">Usage</button>
   <button role="tab" data-tab="notices">Notices</button>
   <button role="tab" data-tab="gateway">Gateway</button>
+  <button role="tab" data-tab="lineage">Lineage</button>
 </nav>
 
 <main>
@@ -136,6 +137,23 @@
       <button type="button" id="gw-save" class="primary">Save the gateway settings</button>
       <button type="button" id="gw-run" class="secondary">Send approved held calls now</button>
     </div>
+  </section>
+  <section id="tab-lineage" class="tab" hidden>
+    <p class="lead">VeroMesh rolls DataHub's dataset lineage up to flows between systems, so the flows the catalog shows can be compared with the flows declared in the CMDB. Each system's datasets are found by its catalog platforms (Systems, "Catalog platforms"): fill those in before turning this on. While it is on it runs every night, and soon after DataHub reports a lineage change (deploy/datahub-actions). Turning it on or off is on the decision log.</p>
+    <form id="lineage-form" class="settings">
+      <label>Roll up DataHub's lineage
+        <select id="l-enabled">
+          <option value="false">Off (only when run from here)</option>
+          <option value="true">On: nightly and after lineage changes</option>
+        </select>
+      </label>
+      <div class="buttons">
+        <button type="submit" class="primary">Save</button>
+        <button type="button" id="l-run" class="secondary">Run now</button>
+      </div>
+    </form>
+    <h2 class="section">Last run</h2>
+    <div id="lineage-last"></div>
   </section>
 </main>
 
