@@ -1,6 +1,7 @@
 """Connector plugins. Each implements the contract in core/contract.py."""
 
 from .csv_files import CsvConnector
+from .datahub_lineage import DataHubClient, DataHubLineageConnector
 from .entra import EntraChangesConnector, EntraConnector, GraphClient
 from .halo import HaloClient, HaloConnector
 from .leanix import LeanixClient, LeanixConnector
@@ -10,6 +11,8 @@ from .spreadsheet import SpreadsheetConnector, build_workbook
 from .workday import WorkdayChangesConnector, WorkdayClient, WorkdayConnector
 
 __all__ = [
+    "DataHubClient",
+    "DataHubLineageConnector",
     "HaloClient",
     "HaloConnector",
     "LeanixClient",

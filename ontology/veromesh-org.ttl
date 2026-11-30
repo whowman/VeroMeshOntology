@@ -238,6 +238,20 @@ vmo:sendsDataTo
     rdfs:range vmo:System ;
     skos:definition "A declared system-to-system flow: this system sends data to that one, as the CMDB (ServiceNow's Sends data to::Receives data from) or the system's owner records it. Compared with the flows observed in lineage; a difference goes to the sending system's owner." .
 
+vmo:lineageFlowsTo
+    a owl:ObjectProperty ;
+    rdfs:label "lineage flows to" ;
+    rdfs:domain vmo:System ;
+    rdfs:range vmo:System ;
+    skos:definition "An observed system-to-system flow: the catalog's dataset lineage (DataHub) shows data moving from a dataset on this system to one on that system. Rolled up by the lineage connector; compared with the declared flows (sendsDataTo)." .
+
+vmo:catalogPlatform
+    a owl:DatatypeProperty ;
+    rdfs:label "catalog platform" ;
+    rdfs:domain vmo:System ;
+    rdfs:range xsd:string ;
+    skos:definition "Where the catalog finds this system's datasets: a DataHub platform (oracle), a platform and instance (oracle/fusion_prod), or their URNs. The most specific match wins when a dataset is placed on a system." .
+
 vmo:bounds
     a owl:ObjectProperty ;
     rdfs:label "bounds" ;

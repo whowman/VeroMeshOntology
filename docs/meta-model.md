@@ -69,7 +69,7 @@ The two thick arrows make the model organizational rather than semantic: **acts 
 | AI agent | Software that acts for exactly one person | principal, authority held, actions performed, data consumed, system, sign-in client ID | Agent registry, identity provider |
 | Action | A type of consequential action | process, KPIs and capabilities affected, materiality thresholds | Process owners |
 | Data product | Governed, owned data with known producers and consumers | owner, system, lineage (feeds), elements, sensitivity, catalog URN | DataHub |
-| System | An application or platform | business and technical owner, CMDB ID, criticality, lifecycle, regulatory scope, the systems it sends data to (declared flows) | CMDB |
+| System | An application or platform | business and technical owner, CMDB ID, criticality, lifecycle, regulatory scope, the systems it sends data to (declared flows), where the catalog finds its datasets (catalog platforms) and the flows the catalog's lineage shows | CMDB, DataHub lineage |
 | Approved AI use case (governance) | A governance board's decision that an AI use may run. Outside the 12 core types: it records a board decision about agents, not a new kind of authority | approving board (a role), status (approved, conditional, suspended, retired), agents covered, actions allowed, approved on, review by, conditions | AI review board register or minutes (source category `governance`) |
 
 Four supporting types: **Impact** (attaches a materiality threshold to "action affects KPI"), **Co-approval** (a further sign-off above an amount or value, or a step of an approval chain: by a role, or by the manager or manager's manager of the person the action is about), **Business data element** (a business-level data item) and **Column binding** (a DataHub column holds a data element; one per column, kept per source so it can be attested or disputed like any fact).
@@ -127,7 +127,7 @@ Still open: whether customers see this model named "organizational ontology" or 
 
 ## System flows: observed and declared
 
-A flow between two systems is **declared** when the CMDB records it (ServiceNow's *Sends data to::Receives data from*) or a system's owner does (`sendsDataTo`, the Systems sheet's "Sends data to systems"). It is **observed** when lineage shows it: a data product that feeds another carries data from every system the first runs on to every other system the second runs on. `GET /api/v1/flows` lists both, with the product pairs and sources behind each observed flow, and the systems lineage covers. Where they differ, a finding goes to the sending system's technical owner (or business owner):
+A flow between two systems is **declared** when the CMDB records it (ServiceNow's *Sends data to::Receives data from*) or a system's owner does (`sendsDataTo`, the Systems sheet's "Sends data to systems"). It is **observed** when lineage shows it: a data product that feeds another carries data from every system the first runs on to every other system the second runs on, and the DataHub lineage connector rolls the catalog's own dataset lineage up to systems (`lineageFlowsTo`, each dataset placed on a system by the system's `catalogPlatform`). `GET /api/v1/flows` lists both, with the product pairs and sources behind each observed flow, and the systems lineage covers. Where they differ, a finding goes to the sending system's technical owner (or business owner):
 
 | Finding | Severity | When |
 | --- | --- | --- |
@@ -135,4 +135,4 @@ A flow between two systems is **declared** when the CMDB records it (ServiceNow'
 | `declared-flow-not-observed` | info | A declared flow between two systems lineage covers, with no lineage between them: the declaration may be stale. Systems lineage does not reach are not judged |
 | `flow-with-retired-system` | medium | Lineage still shows data moving to or from a retired system |
 
-Observed flows come from the lineage already in the model (dbt, Databricks, a steward); DataHub's own dataset lineage, mapped to systems by platform, is the next step.
+A system with catalog platforms counts as reached by lineage even with no flows, so a declared flow from or to it is judged.

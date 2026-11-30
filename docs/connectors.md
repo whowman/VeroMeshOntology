@@ -264,6 +264,20 @@ veromesh-connect databricks import --url https://adb-123.4.azuredatabricks.net -
 - **Columns for data elements:** after a load, it reports every column, with its Unity Catalog tags when a warehouse is given (`classification = phi` is `urn:li:tag:classification:phi`, as DataHub names it), to `PUT /api/v1/catalog/columns/reported/databricks`, for binding suggestions as with dbt.
 - **Counted, not loaded:** tables owned by a group (Unity Catalog allows it; there is no accountable person, so no owner role), and owners or stewards who match no one in VeroMesh.
 
+### DataHub lineage (flows between systems)
+
+```bash
+curl -X PUT https://<veromesh>/api/v1/sources/datahub-lineage -d '{"category": "catalog"}' ...   # once
+export DATAHUB_TOKEN=...   # a personal access token or a service account's, with read access to datasets
+veromesh-connect datahub-lineage import --url https://datahub-gms:8080 [--page-size 500]
+```
+
+- **First:** give each system whose datasets are in DataHub its **catalog platforms** (Systems sheet, "Catalog platforms"): a DataHub platform (`databricks`), a platform and instance (`oracle/fusion_prod`), or their URNs. A platform instance is more specific than its platform, and the more specific wins. Two systems claiming the same one stop the run, so neither is guessed.
+- **Reads** DataHub's OpenAPI v3: every dataset (`/openapi/v3/entity/dataset`, scrolled in pages) with its `upstreamLineage` and `dataPlatformInstance` aspects. It only reads.
+- **Writes**, as source `datahub-lineage` (category `catalog`), only the roll-up: for each system, the systems its datasets' lineage shows it sending data to (`lineageFlowsToSystems`), wherever a dataset on one system has an upstream on another. The datasets themselves are not loaded, so a catalog of 100,000 datasets becomes a few dozen facts. Each run replaces the last, so a flow that leaves the lineage stops being observed. The flows join `GET /api/v1/flows` and are compared with the declared ones (docs/meta-model.md, "System flows").
+- **Counted, not loaded:** datasets on platforms no system claims, named in the run's summary with their counts (add the platform to a system to place them).
+- **When to run it:** after the catalog's lineage changes, nightly or from DataHub Actions on lineage change events.
+
 ### SAP LeanIX (capabilities)
 
 ```bash

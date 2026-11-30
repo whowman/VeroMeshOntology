@@ -470,6 +470,8 @@ vms:SystemShape
     sh:property [ sh:path vmo:sensitivity ; sh:maxCount 1 ; sh:in ( vmo:Public vmo:Internal vmo:Confidential vmo:Restricted ) ] ;
     sh:property [ sh:path vmo:regulatoryScope ; sh:class vmo:Regulation ] ;
     sh:property [ sh:path vmo:sendsDataTo ; sh:class vmo:System ] ;
+    sh:property [ sh:path vmo:lineageFlowsTo ; sh:class vmo:System ] ;
+    sh:property [ sh:path vmo:catalogPlatform ; sh:datatype xsd:string ] ;
     sh:sparql [
         sh:severity sh:Warning ;
         sh:message "System is declared to send data to itself." ;

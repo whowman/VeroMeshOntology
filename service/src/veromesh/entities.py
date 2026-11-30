@@ -806,6 +806,23 @@ SHEETS: tuple[Sheet, ...] = (
                 help="IDs of the systems this one sends data to, as declared (the CMDB, or its owner). Compared "
                 "with the flows lineage shows. Separate several with ';'.",
             ),
+            Col(
+                "Catalog platforms",
+                "text",
+                VMO.catalogPlatform,
+                multi=True,
+                help="Where the catalog (DataHub) finds this system's datasets: a platform (oracle), a platform "
+                "and instance (oracle/fusion_prod), or their URNs. Separate several with ';'.",
+            ),
+            Col(
+                "Lineage flows to systems",
+                "ref",
+                VMO.lineageFlowsTo,
+                ("Systems",),
+                multi=True,
+                help="Filled by the DataHub lineage connector: the systems the catalog's lineage shows this one "
+                "sending data to. Observed, not declared.",
+            ),
         ),
         help="Applications and platforms.",
     ),

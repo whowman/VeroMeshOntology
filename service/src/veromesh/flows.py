@@ -1,9 +1,11 @@
 """System-to-system flows, observed and declared, and where they differ (Phase 2, systems tracing).
 
 - **Observed** flows are rolled up from lineage: a data product that feeds another
-  (``feeds``, from dbt, Databricks, DataHub or a steward) carries data from every system the
-  first runs on to every other system the second runs on. Each observed flow keeps its
-  evidence: the product pairs behind it and the sources that reported them.
+  (``feeds``, from dbt, Databricks or a steward) carries data from every system the first
+  runs on to every other system the second runs on; and the catalog's own dataset lineage
+  (DataHub), rolled up to systems by the lineage connector (``lineageFlowsTo``, each dataset
+  placed on a system by its ``catalogPlatform``). Each observed flow keeps its evidence: the
+  product pairs, or the catalog's dataset count, and the sources that reported them.
 - **Declared** flows are what the CMDB (ServiceNow's Sends data to::Receives data from) or
   a system's owner records: ``sendsDataTo`` on the sending system.
 
@@ -60,6 +62,17 @@ def compute(resolved: dict) -> dict:
                         flow = observed.setdefault((x, y), {"from": x, "to": y, "via": []})
                         flow["via"].append(via)
 
+    for sid, s in sorted(systems.items()):
+        for to in _ids(s.values.get("lineageFlowsToSystems")):
+            if to == sid:
+                continue
+            covered.update((sid, to))
+            flow = observed.setdefault((sid, to), {"from": sid, "to": to, "via": []})
+            flow["via"].append({"catalog": True, "sources": _sources(s, "lineageFlowsToSystems", to)})
+    for sid, s in systems.items():
+        if s.values.get("catalogPlatforms"):
+            covered.add(sid)  # the catalog's lineage reaches it, flows or not
+
     declared: dict[tuple[str, str], dict] = {}
     for sid, s in sorted(systems.items()):
         for to in _ids(s.values.get("sendsDataToSystems")):
@@ -84,9 +97,10 @@ def compute(resolved: dict) -> dict:
     mismatches = []
     for (x, y), f in sorted(observed.items()):
         f["declared"] = (x, y) in declared
-        via = ", ".join(f"{v['from']} → {v['to']}" for v in f["via"][:3]) + (
-            " …" if len(f["via"]) > 3 else ""
-        )
+        via = ", ".join(
+            f"{v['from']} → {v['to']}" if "from" in v else "the catalog's dataset lineage"
+            for v in f["via"][:3]
+        ) + (" …" if len(f["via"]) > 3 else "")
         if not f["declared"]:
             mismatches.append(
                 {

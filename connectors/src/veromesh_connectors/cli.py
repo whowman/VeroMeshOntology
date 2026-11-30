@@ -319,6 +319,20 @@ def leanix_import(api: ApiSession, args) -> int:
     return 0 if Runner(api, _out).run(conn, opts).ok else 1
 
 
+def datahub_lineage_import(api: ApiSession, args) -> int:
+    from .plugins import DataHubClient, DataHubLineageConnector
+
+    url = _need(args.url, "--url", "DATAHUB_GMS_URL").rstrip("/")
+    t = _source_transport(url, "DataHub", getattr(args, "source_http", None))
+    token = os.environ.get("DATAHUB_TOKEN")
+    conn = DataHubLineageConnector(
+        DataHubClient(SourceApi("DataHub", t, StaticToken(token)), count=args.page_size),
+        systems=api.entities("systems"),
+    )
+    opts = RunOptions(source=args.source or "datahub-lineage", mode=args.mode, dry_run=args.dry_run)
+    return 0 if Runner(api, _out).run(conn, opts).ok else 1
+
+
 def _report_columns(api: ApiSession, conn, opts: RunOptions, ok: bool) -> int:
     """After a catalog load, report its columns and their tags for binding suggestions."""
     if not ok:
@@ -824,6 +838,21 @@ def parser() -> argparse.ArgumentParser:
     )
     load_flags(lxi)
     lxi.set_defaults(fn=leanix_import)
+
+    dl = sub.add_parser(
+        "datahub-lineage", help="DataHub: dataset lineage rolled up to flows between systems"
+    ).add_subparsers(dest="action", required=True)
+    dli = dl.add_parser(
+        "import",
+        help="Place each dataset on a system by its catalog platform and write the flows its lineage shows "
+        "(register the source with category catalog)",
+    )
+    dli.add_argument(
+        "--url", default=os.environ.get("DATAHUB_GMS_URL"), help="DataHub GMS, e.g. https://datahub-gms:8080"
+    )
+    dli.add_argument("--page-size", type=int, default=500, help="datasets per page (default 500)")
+    load_flags(dli)
+    dli.set_defaults(fn=datahub_lineage_import)
 
     ha = sub.add_parser("halo", help="HaloITSM: business applications and agents").add_subparsers(
         dest="action", required=True
