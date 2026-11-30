@@ -186,7 +186,7 @@ ex:SupplierPayments
     a vmo:DataProduct ;
     rdfs:label "Supplier payments" ;
     vmo:ownedBy ex:Controller ;
-    vmo:runsOn ex:Erp ;
+    vmo:runsOn ex:Erp, ex:PaymentGateway ;
     vmo:sensitivity vmo:Restricted .
 
 ex:SupplierBankAccount
@@ -212,6 +212,19 @@ ex:Erp
     a vmo:System ;
     rdfs:label "ERP" ;
     vmo:cmdbId "CI-00017" ;
+    vmo:businessOwner ex:Controller ;
+    vmo:technicalOwner ex:ErpPlatformLead ;
+    vmo:criticality "critical" ;
+    vmo:lifecycleStatus "active" ;
+    vmo:regulatoryScope ex:Sox404 ;
+    vmo:sendsDataTo ex:PaymentGateway .
+
+# Where payment runs are sent to the bank. The ERP declares the flow to it, and lineage shows it:
+# supplier invoices (in the ERP) feed supplier payments (in the ERP and the gateway).
+ex:PaymentGateway
+    a vmo:System ;
+    rdfs:label "Bank payment gateway" ;
+    vmo:cmdbId "CI-00102" ;
     vmo:businessOwner ex:Controller ;
     vmo:technicalOwner ex:ErpPlatformLead ;
     vmo:criticality "critical" ;

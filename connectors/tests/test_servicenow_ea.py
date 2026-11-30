@@ -27,6 +27,7 @@ def servicenow(caps: list[dict], users: dict[str, dict], apps=(), rels=()) -> Te
         "cmdb_ci_business_capability": caps,
         "cmdb_ci_business_app": list(apps),
         "cmdb_rel_ci": list(rels),
+        "sys_user": list(users.values()),  # the CMDB connector's users part
     }
 
     @app.get("/servicenow/api/now/table/{table}")

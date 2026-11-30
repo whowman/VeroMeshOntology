@@ -331,6 +331,17 @@ def _report_columns(api: ApiSession, conn, opts: RunOptions, ok: bool) -> int:
     return 0
 
 
+def _pairs(values: list[str] | None, flag: str) -> dict[str, str]:
+    """NAME=VALUE arguments, as a dict."""
+    out = {}
+    for v in values or []:
+        name, sep, value = v.partition("=")
+        if not sep or not name or not value:
+            raise SystemExit(f"{flag} takes NAME=VALUE, not {v!r}")
+        out[name] = value
+    return out
+
+
 def dbt_import(api: ApiSession, args) -> int:
     from .plugins.dbt import Artifacts, DbtConnector
 
@@ -358,6 +369,8 @@ def dbt_import(api: ApiSession, args) -> int:
         kpis=api.entities("kpis"),
         runs_on=args.runs_on,
         env=args.env,
+        systems=api.entities("systems"),
+        source_systems=_pairs(args.source_system, "--source-system"),
     )
     opts = RunOptions(source=args.source or "dbt", mode=args.mode, dry_run=args.dry_run)
     return _report_columns(api, conn, opts, Runner(api, _out).run(conn, opts).ok)
@@ -755,6 +768,13 @@ def parser() -> argparse.ArgumentParser:
     )
     dbi.add_argument(
         "--env", default="PROD", help="the DataHub environment in the dataset URNs (default PROD)"
+    )
+    dbi.add_argument(
+        "--source-system",
+        action="append",
+        metavar="SOURCE=SYSTEM",
+        help="the system a dbt source's data comes from (its source name = a VeroMesh system ID); "
+        "repeat for several. Otherwise a source's meta.source_system names it",
     )
     load_flags(dbi)
     dbi.set_defaults(fn=dbt_import)

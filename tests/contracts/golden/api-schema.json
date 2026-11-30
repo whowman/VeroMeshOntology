@@ -1262,6 +1262,17 @@
         "targets": [
           "policies"
         ]
+      },
+      {
+        "help": "IDs of the systems this one sends data to, as declared (the CMDB, or its owner). Compared with the flows lineage shows. Separate several with ';'.",
+        "key": "sendsDataToSystems",
+        "kind": "ref",
+        "label": "Sends data to systems",
+        "multi": true,
+        "required": false,
+        "targets": [
+          "systems"
+        ]
       }
     ],
     "help": "Applications and platforms.",

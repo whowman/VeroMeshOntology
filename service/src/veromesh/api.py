@@ -37,6 +37,7 @@ from . import (
     entities,
     fidelity,
     findings,
+    flows,
     followup,
     gateway,
     gcsetup,
@@ -802,6 +803,14 @@ def create_app(
         except changesets.Conflict as exc:
             return JSONResponse(status_code=422, content={"detail": str(exc), "report": exc.report})
         return {**out, **published(s, dl, who, before, None, None)}
+
+    @app.get("/api/v1/flows", dependencies=need(auth.READ), tags=["systems"])
+    def flows_list(s: Svc, system: str | None = None) -> dict:
+        """System-to-system flows: observed (rolled up from data product lineage, with the product
+        pairs and sources behind each), declared (Sends data to systems, from the CMDB or an owner),
+        the systems lineage covers, and where the two differ, each routed to the sending system's
+        owner (also in the findings). ``system``: only the flows into and out of it."""
+        return flows.for_system(flows.system_flows(s.store), system)
 
     @app.get("/api/v1/findings", dependencies=need(auth.READ), tags=["governance"])
     def findings_list(

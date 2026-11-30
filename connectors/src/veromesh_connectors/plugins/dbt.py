@@ -29,6 +29,13 @@ default):
   style (on_time_payment_rate -> OnTimePaymentRate). Only KPIs already in the model are
   linked: dbt says how a KPI is computed, not that it is one the organization tracks.
 
+**Where a source's data comes from.** A dbt source is a table loaded from another system (the
+EHR's encounters, the ERP's invoices). Its ``meta.source_system`` names that system (its name,
+ID or CMDB ID), or ``--source-system <source name>=<system ID>`` does; the source then runs on
+that system as well as on ``--runs-on``, so the lineage from it rolls up to a flow from that
+system to the platform (``GET /api/v1/flows``: observed system-to-system flows). A system
+VeroMesh does not hold is counted, not invented.
+
 Tests, seeds and snapshots are not data products. A model whose last run failed is counted
 in the run's summary (run_results.json), with what it skipped.
 """
@@ -89,9 +96,17 @@ class DbtConnector(BatchConnector):
         kpis: list[dict] | None = None,
         runs_on: str | None = None,
         env: str = "PROD",
+        systems: list[dict] | None = None,
+        source_systems: dict[str, str] | None = None,
     ) -> None:
         super().__init__()
+        from .servicenow import SystemMatcher
+
         self.artifacts, self.runs_on, self.env = artifacts, runs_on, env
+        self.systems = SystemMatcher(systems)
+        self.source_systems = dict(source_systems or {})  # dbt source name -> system ID
+        self.origin: dict[str, str] = {}  # source unique_id -> the system its data comes from
+        self.unknown_systems: set[str] = set()
         self.by_email = {str(p["email"]).lower(): p for p in people or [] if p.get("email")}
         self.kpis = {k["id"]: k.get("name") or k["id"] for k in kpis or []}
         self.tables: dict[str, dict] = {}  # unique_id -> node
@@ -117,6 +132,11 @@ class DbtConnector(BatchConnector):
             notes.append(f"{n(len(self.unmatched), 'owner matches', 'owners match')} no one in VeroMesh")
         if self.unknown_kpis:
             notes.append(f"{n(len(self.unknown_kpis), 'metric is', 'metrics are')} not a KPI in the model")
+        if self.origin:
+            notes.append(f"{n(len(set(self.origin.values())), 'source system', 'source systems')} feeding it")
+        if self.unknown_systems:
+            names = ", ".join(sorted(self.unknown_systems))
+            notes.append(f"sources name systems VeroMesh does not hold ({names})")
         extra = "; " + "; ".join(notes) if notes else ""
         return f"dbt: {len(self.tables)} tables{extra}"
 
@@ -162,6 +182,18 @@ class DbtConnector(BatchConnector):
                 ".".join(str(n.get(k) or "") for k in ("database", "schema", "name")).strip(".") or uid
             )
         for uid, n in self.tables.items():
+            if n.get("resource_type") != "source":
+                continue
+            named = self.source_systems.get(str(n.get("source_name") or "")) or (n.get("meta") or {}).get(
+                "source_system"
+            )
+            if named:
+                found = self.systems.find(str(named), name=str(named)) if self.systems.known else str(named)
+                if found:
+                    self.origin[uid] = found
+                else:
+                    self.unknown_systems.add(str(named))
+        for uid, n in self.tables.items():
             for up in (n.get("depends_on") or {}).get("nodes") or []:
                 if up in self.tables:
                     self.feeds.setdefault(up, set()).add(self.ids[uid])
@@ -205,8 +237,10 @@ class DbtConnector(BatchConnector):
             e: dict = {"id": dp, "name": n.get("name") or dp, "catalogUrn": self.urn(dp)}
             if feeds := sorted(self.feeds.get(uid, ())):
                 e["feedsDataProducts"] = feeds if len(feeds) > 1 else feeds[0]
-            if self.runs_on:
-                e["runsOnSystems"] = self.runs_on
+            on = [s for s in (self.runs_on, self.origin.get(uid)) if s]
+            if on:
+                on = list(dict.fromkeys(on))
+                e["runsOnSystems"] = on if len(on) > 1 else on[0]
             if s := self._sensitivity(n):
                 e["sensitivity"] = s
             items = []

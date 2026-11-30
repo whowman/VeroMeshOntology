@@ -41,6 +41,9 @@ Worked out from the model:
   fidelity's lateness): confirm whether they have left. To the HR source's owner.
 - ``objective-conflict-unsettled`` (medium): two objectives conflict, neither has priority,
   and they share no parent objective whose owner could settle it. To both owners.
+- ``undeclared-flow`` (medium), ``declared-flow-not-observed`` (info) and
+  ``flow-with-retired-system`` (medium): where the system-to-system flows lineage shows and
+  those declared differ (flows.py). To the sending system's owner.
 """
 
 from __future__ import annotations
@@ -451,6 +454,19 @@ def _compute(store: RDFStore) -> list[dict]:
                     },
                     key=(f,),
                 )
+
+    from . import flows as FL
+
+    for m in FL.compute(resolved)["mismatches"]:
+        add(
+            m["kind"],
+            m["severity"],
+            {"type": "systems", "id": m["from"]},
+            m["detail"],
+            owner_role=m["ownerRole"],
+            about={"from": m["from"], "to": m["to"], "via": m.get("via"), "sources": m.get("sources")},
+            key=(m["from"], m["to"]),
+        )
 
     present = {t for t, _ in resolved}
     registered = {c for s, c in cats.items() if s not in (P.STEWARD_SOURCE,)}

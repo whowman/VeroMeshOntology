@@ -231,6 +231,7 @@ Applications and platforms.
 | Lifecycle |  | one of: `planned`, `active`, `retiring`, `retired` | Where the system is in its life. |
 | Sensitivity |  | one of: `Public`, `Internal`, `Confidential`, `Restricted` | The highest sensitivity of the data the system holds. |
 | Regulatory scope |  | ID of Policies (several, separated by `;`) | IDs of regulations that apply. |
+| Sends data to systems |  | ID of Systems (several, separated by `;`) | IDs of the systems this one sends data to, as declared (the CMDB, or its owner). Compared with the flows lineage shows. |
 
 ## Data products
 

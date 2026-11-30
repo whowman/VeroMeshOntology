@@ -346,6 +346,39 @@ def test_dbt_tables_lineage_and_a_breaking_change(http, company, monkeypatch, tm
     assert owners <= told
 
 
+def test_system_flows_declared_in_the_cmdb_and_observed_in_dbt_lineage(http, company, monkeypatch):
+    """The CMDB's Sends data to relationships against the flows dbt's lineage shows (each
+    source naming the system it is loaded from): the harness's undeclared and stale flows."""
+    truth, h = company
+    from harness import runner, scenarios
+
+    listed = {s["id"]: s for s in h.get("/harness/scenarios").json()["scenarios"]}
+    if "undeclared-flows" not in listed:
+        pytest.skip("this harness has no flow scenarios")
+    monkeypatch.setenv("SERVICENOW_USER", "admin")
+    monkeypatch.setenv("SERVICENOW_PASSWORD", "harness")
+    load(http, h)
+    cmdb = [*API, "servicenow", "import", "--url", "http://testserver/servicenow"]
+    assert main(cmdb, http=http, source_http=h) == 0
+    lake = next(
+        s["id"] for s in http.get("/api/v1/systems").json() if s["name"] == truth.systems["LAKE"].name
+    )
+    assert http.put("/api/v1/sources/dbt", json={"category": "catalog"}).status_code == 200
+    dbt = [*API, "dbt", "import", "--url", "http://testserver/dbt", "--runs-on", lake]
+    assert main(dbt, http=http, source_http=h) == 0
+    flows = http.get("/api/v1/flows").json()
+    names = flows["names"]
+    observed = {(names[f["from"]], names[f["to"]]) for f in flows["observed"]}
+    sources = {truth.systems[a.source_system].name for a in truth.assets.values() if a.layer == "bronze"}
+    assert observed == {(s, truth.systems["LAKE"].name) for s in sources if s != truth.systems["LAKE"].name}
+    vm = runner.VeroMesh(http, "http://testserver")
+    ids = ("undeclared-flows", "stale-declared-flows")
+    answers = {i: getattr(runner, i.replace("-", "_"))(vm, listed[i]) for i in ids}
+    got = scenarios.score([listed[i] for i in ids], answers, scenarios.aliases(truth))
+    assert got["passed"] == 2, (answers, got)
+    assert listed["undeclared-flows"]["expected"]["undeclared"]  # the quirks are on: something to find
+
+
 DATABRICKS = ["databricks", "import", "--url", "http://testserver/databricks"]
 
 
