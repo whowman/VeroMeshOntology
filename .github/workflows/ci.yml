@@ -60,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: scripts/test.sh fuseki-replication fuseki decision-log backup images datahub-frontend --strict
+      - run: scripts/test.sh fuseki-replication fuseki decision-log backup images datahub-frontend test-harness --strict
       # Its own step, verbose, so the Fuseki timings are in the job log.
       - run: scripts/test.sh perf-fuseki --strict -v
       - uses: actions/upload-artifact@v4

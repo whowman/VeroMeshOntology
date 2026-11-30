@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-OWN = {"veromesh", "veromesh-connectors", "pip-licenses"}
+OWN = {"veromesh", "veromesh-connectors", "veromesh-test-harness", "pip-licenses"}
 FORBIDDEN = re.compile(
     r"(?<!Lesser )(?<!L)\bGPL|(?<!Lesser )General Public License|AGPL|Affero|SSPL|Server Side Public|Elastic License|ELv2",
     re.I,
