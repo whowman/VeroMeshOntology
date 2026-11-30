@@ -159,12 +159,6 @@ spec:
             - name: VEROMESH_PUBLIC_URL
               value: {{ $public | quote }}
             {{- end }}
-            {{- with .Values.api.lineage }}
-            - name: VEROMESH_LINEAGE_INTERVAL_S
-              value: {{ .intervalSeconds | quote }}
-            - name: VEROMESH_LINEAGE_DEBOUNCE_S
-              value: {{ .debounceSeconds | quote }}
-            {{- end }}
             {{- with .Values.api.needToKnow }}
             {{- if .personalFields }}
             - name: VEROMESH_PERSONAL_FIELDS

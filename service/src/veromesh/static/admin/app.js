@@ -463,6 +463,10 @@ async function showLineage() {
   try {
     const o = await api("/api/v1/catalog/lineage");
     $("#l-enabled").value = String(o.enabled);
+    $("#l-at").value = o.nightlyAt;
+    $("#l-settle").value = String(Math.round(o.settleSeconds));
+    $("#l-zone").textContent = `(${o.timeZone})`;
+    $("#l-next").textContent = o.nextNightly ? `Next nightly run: ${when(o.nextNightly)}.` : "Off: it runs only when you run it from here.";
     lineageLast(o);
   } catch (e) { say(e.message, "error"); }
 }
@@ -471,8 +475,9 @@ function wireLineage() {
   $("#lineage-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     try {
-      const s = await api("/api/v1/catalog/lineage/settings", { method: "PUT", body: { enabled: $("#l-enabled").value === "true" } });
-      say(s.enabled ? "The lineage roll-up is on." : "The lineage roll-up is off.", "ok");
+      const body = { enabled: $("#l-enabled").value === "true", nightlyAt: $("#l-at").value, settleSeconds: Number($("#l-settle").value) };
+      const s = await api("/api/v1/catalog/lineage/settings", { method: "PUT", body });
+      say(s.enabled ? `Saved. The lineage roll-up is on: nightly at ${s.nightlyAt} and after changes.` : "Saved. The lineage roll-up is off.", "ok");
       showLineage();
     } catch (e) { say(e.message, "error"); }
   });

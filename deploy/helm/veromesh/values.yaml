@@ -89,14 +89,6 @@ api:
     personalFields: ""
     agentPersonalFields: ""
 
-  # DataHub's dataset lineage rolled up to flows between systems (Phase 2; docs/connectors.md):
-  # nightly, and once changes settle after DataHub Actions reports a lineage change
-  # (deploy/datahub-actions). An administrator turns it on in Administration > Lineage once
-  # the systems have catalog platforms; these only tune it.
-  lineage:
-    intervalSeconds: 86400
-    debounceSeconds: 120
-
   # The Teams channel for notices to owners (deploy/teams/README.md): the bot's Entra
   # application ID, the customer's tenant, and a Secret holding the bot's client secret
   # (key app-password). Unset: owners are told by email only.

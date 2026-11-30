@@ -7,11 +7,11 @@ VeroMesh rolls DataHub's dataset lineage up to flows between systems (Phase 2, s
 Give each system whose datasets are in DataHub its **catalog platforms** (Systems sheet, "Catalog platforms": a platform such as `databricks`, or a platform and instance such as `oracle/fusion_prod`). Then, in **Administration > Lineage**:
 
 1. **Run now**, and check what it found: the datasets placed on systems, the flows between systems, and the platforms no system claims.
-2. Set it **On** and save. It then runs nightly and after lineage changes. Turning it on or off is on the decision log.
+2. Set it **On**, check the nightly time and the settle time, and save. It then runs nightly and after lineage changes. Every change there is on the decision log.
 
-The same through the API: `POST /api/v1/catalog/lineage/run`, `PUT /api/v1/catalog/lineage/settings` with `{"enabled": true}` (administrators), and `GET /api/v1/catalog/lineage`.
+The same through the API: `POST /api/v1/catalog/lineage/run`, `PUT /api/v1/catalog/lineage/settings` with `{"enabled": true, "nightlyAt": "02:00", "settleSeconds": 120}` (administrators), and `GET /api/v1/catalog/lineage`.
 
-VeroMesh reads DataHub with the connection it already has (`VEROMESH_DATAHUB_GMS_URL`, `VEROMESH_DATAHUB_TOKEN`). `api.lineage.intervalSeconds` (default a day) and `api.lineage.debounceSeconds` (default 120: how long lineage must be quiet before a roll-up, and at most ten times that after the first change) tune it in Helm. While the roll-up is off, the changes DataHub reports are accepted and ignored.
+VeroMesh reads DataHub with the connection it already has (`VEROMESH_DATAHUB_GMS_URL`, `VEROMESH_DATAHUB_TOKEN`). The same tab sets the **nightly run time** (default 02:00, the install's time zone) and the **settle time** (default 120 seconds: how long lineage must be quiet after a change before a roll-up, and at most ten times that after the first change). While the roll-up is off, the changes DataHub reports are accepted and ignored.
 
 ## 2. Run the pipeline in DataHub Actions
 

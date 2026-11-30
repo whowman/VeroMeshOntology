@@ -250,11 +250,7 @@ def create_app(
             if s.gateway_job
             else None
         )
-        app.state.lineage_job = (
-            lineage.Job(lambda: lineage_of(app), s.lineage_interval_s, s.lineage_debounce_s).start()
-            if s.lineage_job
-            else None
-        )
+        app.state.lineage_job = lineage.Job(lambda: lineage_of(app)).start() if s.lineage_job else None
         try:
             async with app.state.mcp.session_manager.run(), app.state.gateway_mcp.run():
                 yield
@@ -339,6 +335,7 @@ def create_app(
                 ontology_dir=c.ontology_dir,
                 settings_store=usage_of(a).store,
                 decision_log=a.state.decision_log,
+                settle=c.lineage_debounce_s,
             )
         return a.state.lineage
 
@@ -833,8 +830,13 @@ def create_app(
         copy of the service started."""
         job = getattr(app.state, "lineage_job", None)
         lin = lineage_of(app)
+        s = lin.settings()
         return {
-            **lin.settings(),
+            **s,
+            "timeZone": clock.zone_name(),
+            "nextNightly": lineage.next_nightly(s["nightlyAt"]).isoformat(timespec="minutes")
+            if s["enabled"]
+            else None,
             "job": job is not None,
             "changesSeen": job.changes if job else 0,
             "last": lin.last,
@@ -842,12 +844,15 @@ def create_app(
 
     @app.get("/api/v1/catalog/lineage/settings", dependencies=need(auth.ADMIN), tags=["systems"])
     def lineage_settings_get() -> dict:
-        """Whether the roll-up runs nightly and after changes (``enabled``)."""
+        """Whether the roll-up runs (``enabled``), its nightly time (``nightlyAt``, HH:MM in the
+        install's time zone) and how long lineage must be quiet before it runs after changes
+        (``settleSeconds``)."""
         return lineage_of(app).settings()
 
     @app.put("/api/v1/catalog/lineage/settings", dependencies=need(auth.ADMIN), tags=["systems"])
     def lineage_settings_put(who: Who, body: Annotated[dict, Body()]) -> dict:
-        """Turn the roll-up on or off (``enabled``); the change is on the decision log."""
+        """Change ``enabled``, ``nightlyAt`` or ``settleSeconds`` (only what is given changes); the
+        change is on the decision log."""
         try:
             return lineage_of(app).put_settings(body, by=who.subject)
         except ValueError as exc:

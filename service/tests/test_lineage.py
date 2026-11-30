@@ -74,7 +74,7 @@ def app(service):
             json={"items": [{"type": "systems", "op": "upsert", "entity": s} for s in systems]},
         )
         assert c.post(f"{API}/changesets/{cs}/commit").status_code == 200
-        assert c.put(f"{API}/catalog/lineage/settings", json={"enabled": True}).json() == {"enabled": True}
+        assert c.put(f"{API}/catalog/lineage/settings", json={"enabled": True}).json()["enabled"] is True
         yield c, catalog
 
 
@@ -129,13 +129,14 @@ def test_without_catalog_platforms_nothing_is_written(service):
 
 def test_it_is_off_until_an_administrator_turns_it_on(app):
     c, catalog = app
-    assert c.put(f"{API}/catalog/lineage/settings", json={"enabled": False}).json() == {"enabled": False}
+    assert c.put(f"{API}/catalog/lineage/settings", json={"enabled": False}).json()["enabled"] is False
     r = c.post(f"{API}/catalog/lineage/changed", json={"urns": [LAKE]})
     assert r.status_code == 202 and "Administration > Lineage" in r.json()["ignored"]
     time.sleep(0.6)
     assert catalog.reads == 0 and c.get(f"{API}/catalog/lineage").json()["changesSeen"] == 0
     assert c.put(f"{API}/catalog/lineage/settings", json={"enabled": "yes"}).status_code == 422
     assert c.put(f"{API}/catalog/lineage/settings", json={"interval": 5}).status_code == 422
+    assert c.get(f"{API}/catalog/lineage").json()["nextNightly"] is None
     changes = [
         e
         for e in c.get(f"{API}/decisions", params={"kind": "configuration"}).json()
@@ -174,3 +175,38 @@ def test_administration_has_a_lineage_tab(app):
     assert 'data-tab="lineage"' in page and 'id="lineage-form"' in page and 'id="l-run"' in page
     js = c.get("/admin/app.js").text
     assert "/api/v1/catalog/lineage/settings" in js and "lineage: showLineage" in js
+
+
+def test_the_nightly_time_and_the_settle_time_are_set_in_administration(app):
+    c, catalog = app
+    for bad in ({"nightlyAt": "25:00"}, {"nightlyAt": "2am"}, {"settleSeconds": 1}, {"settleSeconds": "60"}):
+        assert c.put(f"{API}/catalog/lineage/settings", json=bad).status_code == 422, bad
+    s = c.put(f"{API}/catalog/lineage/settings", json={"nightlyAt": "03:30", "settleSeconds": 60}).json()
+    assert s == {"enabled": True, "nightlyAt": "03:30", "settleSeconds": 60}
+    status = c.get(f"{API}/catalog/lineage").json()
+    assert status["timeZone"] == "UTC" and status["nextNightly"].endswith("T03:30+00:00")
+    r = c.post(f"{API}/catalog/lineage/changed", json={"urns": [LAKE]}).json()
+    assert 55 <= r["rollUpInSeconds"] <= 60  # the new settle time applies at once
+    changes = [
+        e
+        for e in c.get(f"{API}/decisions", params={"kind": "configuration"}).json()
+        if e.get("setting") == "lineage"
+    ]
+    assert changes[-1]["value"]["nightlyAt"] == "03:30"
+
+
+def test_the_nightly_run_is_at_that_time_in_the_install_time_zone():
+    from datetime import UTC, datetime
+
+    from veromesh import clock
+
+    try:
+        clock.configure("America/New_York")
+        at = datetime(2026, 11, 30, 6, 0, tzinfo=UTC)  # 01:00 in New York
+        assert L.next_nightly("02:00", at) == datetime(2026, 11, 30, 7, 0, tzinfo=UTC)
+        assert L.next_nightly("00:30", at) == datetime(2026, 12, 1, 5, 30, tzinfo=UTC)
+        # across the change to summer time (8 March 2026): 04:00 EDT
+        spring = datetime(2026, 3, 7, 12, 0, tzinfo=UTC)
+        assert L.next_nightly("04:00", spring) == datetime(2026, 3, 8, 8, 0, tzinfo=UTC)
+    finally:
+        clock.configure("UTC")

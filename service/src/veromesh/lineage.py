@@ -9,10 +9,11 @@ platforms first. While it is on it runs:
 
 - **when lineage changes:** DataHub Actions (``deploy/datahub-actions``) calls
   ``POST /api/v1/catalog/lineage/changed`` whenever a dataset's upstream lineage or platform
-  instance changes; the service waits for the changes to settle (``lineage_debounce_s``,
-  default two minutes, so a dbt or ingestion run that touches a thousand datasets causes one
-  roll-up, not a thousand) and then rolls the lineage up;
-- **every night** (``lineage_interval_s``), in case an event was missed;
+  instance changes; the service waits for the changes to settle (``settleSeconds``, default
+  two minutes, so a dbt or ingestion run that touches a thousand datasets causes one roll-up,
+  not a thousand) and then rolls the lineage up;
+- **every night** at ``nightlyAt`` (default 02:00, the install's time zone), in case an event
+  was missed;
 - **on request:** ``POST /api/v1/catalog/lineage/run`` (also while it is off).
 
 The roll-up is the same as the ``datahub-lineage`` connector's (connectors/.../
@@ -31,9 +32,9 @@ import re
 import threading
 import time
 from collections.abc import Callable, Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from . import changesets
+from . import changesets, clock
 from . import provenance as P
 
 log = logging.getLogger("veromesh.lineage")
@@ -42,20 +43,42 @@ SOURCE = "datahub-lineage"
 DATASET_URN = re.compile(r"^urn:li:dataset:\(urn:li:dataPlatform:([^,]+),(.+),([^,)]+)\)$")
 INSTANCE_URN = re.compile(r"^urn:li:dataPlatformInstance:\(urn:li:dataPlatform:([^,]+),(.+)\)$")
 WATCHED = ("upstreamLineage", "dataPlatformInstance")  # the aspects whose change matters
-SETTING = "lineage"  # {"enabled": bool}, in the install's settings
+SETTING = "lineage"  # the administrator's settings, in the install's settings
 LAST = "lineage.last"  # the last roll-up, so every copy of the service shows the same
+HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
-def check_settings(value: dict | None) -> dict:
-    """The lineage settings, complete and checked (ValueError says what is wrong)."""
-    out = {"enabled": False}
+def defaults(settle: float = 120.0) -> dict:
+    return {"enabled": False, "nightlyAt": "02:00", "settleSeconds": settle}
+
+
+def check_settings(value: dict | None, settle: float = 120.0) -> dict:
+    """The lineage settings, complete, with what is given checked (ValueError says what)."""
+    out = defaults(settle)
     for k, v in (value or {}).items():
         if k not in out:
             raise ValueError(f"There is no lineage setting '{k}'.")
+        if k == "enabled" and not isinstance(v, bool):
+            raise ValueError("enabled must be true (roll up nightly and after changes) or false.")
+        if k == "nightlyAt" and not (isinstance(v, str) and HHMM.match(v)):
+            raise ValueError("nightlyAt must be a time of day, HH:MM (the install's time zone).")
+        if k == "settleSeconds" and (
+            isinstance(v, bool) or not isinstance(v, int | float) or not 5 <= v <= 3600
+        ):
+            raise ValueError("settleSeconds must be a number of seconds from 5 to 3600.")
         out[k] = v
-    if not isinstance(out["enabled"], bool):
-        raise ValueError("enabled must be true (roll up nightly and after changes) or false.")
     return out
+
+
+def next_nightly(at: str, now: datetime | None = None) -> datetime:
+    """The next time of day ``at`` (HH:MM, the install's time zone) after ``now``, in UTC."""
+    now = now or datetime.now(UTC)
+    local = now.astimezone(clock._zone)
+    h, m = (int(x) for x in at.split(":"))
+    due = local.replace(hour=h, minute=m, second=0, microsecond=0)
+    if due <= local:
+        due = (due + timedelta(days=1)).replace(hour=h, minute=m)
+    return due.astimezone(UTC)
 
 
 def platform_key(value: str) -> tuple[str, str | None] | None:
@@ -157,9 +180,10 @@ class Lineage:
         ontology_dir: str,
         settings_store=None,
         decision_log=None,
+        settle: float = 120.0,
     ) -> None:
         self.store, self.datasets, self.base, self.ontology_dir = store, datasets, base, ontology_dir
-        self.settings_store, self.log = settings_store, decision_log
+        self.settings_store, self.log, self._settle = settings_store, decision_log, settle
         self._last: dict | None = None  # without a settings store (tests)
         self._lock = threading.Lock()
 
@@ -167,14 +191,15 @@ class Lineage:
 
     def settings(self) -> dict:
         stored = self.settings_store.setting(SETTING) if self.settings_store is not None else None
-        return check_settings(stored or {})
+        return {**defaults(self._settle), **(stored or {})}
 
     @property
     def enabled(self) -> bool:
         return self.settings()["enabled"]
 
     def put_settings(self, body: dict, *, by: str | None = None) -> dict:
-        out = check_settings({**self.settings(), **(body or {})})
+        check_settings(body, self._settle)
+        out = {**self.settings(), **(body or {})}
         if self.settings_store is None:
             raise ValueError("This install keeps no settings.")
         self.settings_store.put_setting(SETTING, out)
@@ -254,13 +279,13 @@ class Lineage:
 
 class Job:
     """Runs the roll-up nightly, and after lineage changes once they have settled, while an
-    administrator has it on (changes reported while it is off are not kept)."""
+    administrator has it on (changes reported while it is off are not kept). The run time and
+    the settle time are read from the settings each time, so a change applies at once."""
 
-    def __init__(self, make: Callable[[], Lineage], interval: float, debounce: float) -> None:
-        self._make, self.interval, self.debounce = make, interval, debounce
+    def __init__(self, make: Callable[[], Lineage]) -> None:
+        self._make = make
         self._due: float | None = None  # when a change-triggered roll-up should run
         self._first: float | None = None  # the first change not yet rolled up
-        self._next = time.monotonic() + interval
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread = threading.Thread(target=self._loop, name="lineage-rollup", daemon=True)
@@ -275,31 +300,46 @@ class Job:
         self._wake.set()
 
     def changed(self, n: int = 1) -> float:
-        """Lineage changed: roll up once nothing has changed for ``debounce`` seconds. Returns
+        """Lineage changed: roll up once nothing has changed for the settle time. Returns
         when the roll-up is due (seconds from now)."""
+        settle = float(self._make().settings()["settleSeconds"])
         self.changes += n
         now = time.monotonic()
         if self._first is None:
             self._first = now
         # wait for quiet, but never more than ten quiet periods after the first change
-        self._due = min(now + self.debounce, self._first + 10 * self.debounce)
+        self._due = min(now + settle, self._first + 10 * settle)
         self._wake.set()
         return self._due - now
 
     def _loop(self) -> None:
+        nightly = None  # the next nightly run (UTC), worked out again when the setting changes
+        at = None
         while not self._stop.is_set():
-            now = time.monotonic()
-            due = min(d for d in (self._due, self._next) if d is not None)
-            if now < due:
-                self._wake.wait(min(due - now, 60))
-                self._wake.clear()
-                continue
-            reason = "lineage changed" if self._due is not None and now >= self._due else "nightly"
-            self._due = self._first = None
-            self._next = now + self.interval
             try:
                 lin = self._make()
-                if lin.enabled:
+                s = lin.settings()
+            except Exception:  # noqa: BLE001 — the service is not ready yet
+                self._wake.wait(5)
+                self._wake.clear()
+                continue
+            if s["nightlyAt"] != at:
+                at, nightly = s["nightlyAt"], next_nightly(s["nightlyAt"])
+            now_wall, now = datetime.now(UTC), time.monotonic()
+            night_due = now_wall >= nightly
+            change_due = self._due is not None and now >= self._due
+            if not (night_due or change_due):
+                waits = [(nightly - now_wall).total_seconds()] + ([self._due - now] if self._due else [])
+                self._wake.wait(max(0.05, min(min(waits), 60)))
+                self._wake.clear()
+                continue
+            reason = "lineage changed" if change_due else "nightly"
+            if change_due:
+                self._due = self._first = None
+            if night_due:
+                nightly = next_nightly(at, now_wall)
+            try:
+                if s["enabled"]:
                     lin.run(reason)
             except Exception:  # noqa: BLE001 — logged; the next change or night tries again
                 log.exception("lineage roll-up failed")

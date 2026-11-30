@@ -78,14 +78,6 @@
         },
         "timeZone": {"type": "string", "pattern": "^(UTC|[A-Za-z_]+(/[A-Za-z0-9_+-]+)+)$"},
         "publicUrl": {"type": "string", "pattern": "^(|https?://[^/]+(/.*)?)$"},
-        "lineage": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "intervalSeconds": {"type": "integer", "minimum": 300},
-            "debounceSeconds": {"type": "integer", "minimum": 5}
-          }
-        },
         "needToKnow": {
           "type": "object",
           "additionalProperties": false,

@@ -25,7 +25,7 @@ code { font: 13px ui-monospace, Menlo, Consolas, monospace; color: var(--text2);
 main { max-width: 980px; margin: 0 auto; padding: 20px 24px 60px; }
 .lead { color: var(--text2); margin: 0 0 16px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 14px; color: var(--text2); font-size: 14px; }
-select, input[type=text] { background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+select, input[type=text], input[type=time], input[type=number] { background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
 select:focus, input:focus, button:focus-visible { outline: 2px solid var(--purple); outline-offset: 1px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
 .card > header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
