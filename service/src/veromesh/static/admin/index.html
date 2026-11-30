@@ -23,6 +23,7 @@
   <button role="tab" data-tab="usage">Usage</button>
   <button role="tab" data-tab="notices">Notices</button>
   <button role="tab" data-tab="gateway">Gateway</button>
+  <button role="tab" data-tab="governance">Governance</button>
 </nav>
 
 <main>
@@ -51,7 +52,7 @@
     <div id="usage-reports"></div>
     <h2 class="section">Settings</h2>
     <form id="usage-form" class="settings">
-      <label>Month boundary (time zone) <input type="text" id="u-tz" placeholder="America/New_York"></label>
+      <label>Customer name (on the reports) <input type="text" id="u-customer" maxlength="200"></label>
       <label>Send reports by
         <select id="u-adapter">
           <option value="off">Off (keep them here)</option>
@@ -72,6 +73,7 @@
       <label data-adapters="m365">Tenant ID <input type="text" id="u-tenant"></label>
       <label data-adapters="m365">Client ID <input type="text" id="u-client"></label>
       <label data-adapters="m365">Send as mailbox <input type="text" id="u-mailbox"></label>
+      <p id="u-tz" class="meta"></p>
       <p id="u-secrets" class="meta"></p>
       <div class="buttons">
         <button type="submit" class="primary">Save</button>
@@ -136,6 +138,57 @@
       <button type="button" id="gw-save" class="primary">Save the gateway settings</button>
       <button type="button" id="gw-run" class="secondary">Send approved held calls now</button>
     </div>
+  </section>
+  <section id="tab-governance" class="tab" hidden>
+    <p class="lead">The rules VeroMesh governs by. Each change is on the decision log with what it was before, and every copy of VeroMesh applies it within a few seconds. Until changed here, each starts as the install set it.</p>
+    <form id="governance-form" class="settings">
+      <h2 class="section">The decision check</h2>
+      <label>Agent with no approved AI use case for the action
+        <select id="g-usecase">
+          <option value="false">Not refused for that</option>
+          <option value="true">Refused</option>
+        </select>
+      </label>
+      <label>Action with no mapped impact
+        <select id="g-impact">
+          <option value="consult">Consult the owners of its process</option>
+          <option value="allow">Allow</option>
+        </select>
+      </label>
+      <p class="meta">Refuse agents without a use case once the approved AI use cases are loaded.</p>
+      <p id="g-attested" class="meta"></p>
+
+      <h2 class="section">Need to know</h2>
+      <p class="meta">People fields readers do not see. Stewards, connectors and administrators see them all; who fills which role always stays answerable.</p>
+      <div id="g-people" class="checks"></div>
+      <label class="inline"><input type="checkbox" id="g-agents-same" checked> Agents see the same as readers</label>
+      <p id="g-agents-lead" class="meta" hidden>People fields agents do not see:</p>
+      <div id="g-agents" class="checks" hidden></div>
+
+      <h2 class="section">Query logging</h2>
+      <label>Reads on the decision log
+        <select id="g-querylog">
+          <option value="agents">Agents' reads, with their purpose</option>
+          <option value="all">Everyone's reads</option>
+          <option value="off">None</option>
+        </select>
+      </label>
+
+      <h2 class="section">Time zone</h2>
+      <label>The install's time zone <input type="text" id="g-tz" placeholder="America/New_York" required></label>
+      <p class="meta">The calendar people reason in: validity dates, per-day limits, measures periods and the usage report's month. Times are stored in UTC either way.</p>
+
+      <h2 class="section">Owners' attestations</h2>
+      <label>Business days owners have to object to what a steward recorded for them <input type="number" id="g-objection" min="2" max="20" step="1" required></label>
+      <label>Days owners are told of a decision waiting for them <input type="number" id="g-notice" min="1" max="90" step="1" required></label>
+      <p class="meta">How often each kind of fact must be attested again, in days (an attestation older than this is no longer current, and the decision check stops relying on it):</p>
+      <div id="g-cadence" class="cadence"></div>
+
+      <div class="buttons">
+        <button type="submit" class="primary">Save</button>
+        <button type="button" id="g-defaults" class="secondary">Owners' rules as shipped</button>
+      </div>
+    </form>
   </section>
 </main>
 

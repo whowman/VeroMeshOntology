@@ -245,6 +245,12 @@
       "200"
     ]
   },
+  "GET /api/v1/governance/settings": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
   "GET /api/v1/impact/data-products": {
     "params": [
       "urn (query)"
@@ -1032,6 +1038,16 @@
     ]
   },
   "PUT /api/v1/gateway/settings": {
+    "body": {
+      "application/json": "object"
+    },
+    "params": [],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "PUT /api/v1/governance/settings": {
     "body": {
       "application/json": "object"
     },

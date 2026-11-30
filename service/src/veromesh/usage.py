@@ -573,7 +573,7 @@ class Usage:
         install_id = s.install_id or self.store.add_setting("install-id", str(uuid.uuid4()))
         return {
             "id": install_id,
-            "customer": s.customer_name,
+            "customer": self.customer_name(),
             "hosting": s.hosting,
             "version": __version__,
         }
@@ -597,6 +597,10 @@ class Usage:
             pem = self.store.add_setting("signing-key", Signer.generate_pem())
         return Signer(pem)
 
+    def customer_name(self) -> str:
+        stored = self.store.setting("customer-name")
+        return stored if stored is not None else self.settings.customer_name
+
     def time_zone(self) -> str:
         return self.store.setting("time-zone") or self.settings.time_zone
 
@@ -606,6 +610,7 @@ class Usage:
     def get_settings(self) -> dict:
         return {
             "timeZone": self.time_zone(),
+            "customerName": self.customer_name(),
             "mail": self.mail(),
             "secrets": {
                 "smtpPassword": bool(self.settings.usage_smtp_password),
@@ -614,11 +619,16 @@ class Usage:
         }
 
     def put_settings(self, body: dict) -> dict:
-        unknown = set(body) - {"timeZone", "mail"}
+        unknown = set(body) - {"timeZone", "customerName", "mail"}
         if unknown:
             raise ValueError(f"There is no usage setting {', '.join(sorted(unknown))}.")
         if "timeZone" in body:
             self.store.put_setting("time-zone", check_time_zone(str(body["timeZone"])))
+        if "customerName" in body:
+            name = str(body["customerName"] or "").strip()
+            if len(name) > 200:
+                raise ValueError("customerName is at most 200 characters.")
+            self.store.put_setting("customer-name", name)
         if "mail" in body:
             merged = self.mail()
             for k, v in (body["mail"] or {}).items():

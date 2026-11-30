@@ -228,6 +228,6 @@ A migration creates one claim per entity per existing source, observed at that s
 | 1 | A steward corrects a value that the authoritative system still states differently | Configured per field: steward wins for ownership, classification, definitions and business links; the source wins for HR identity, authority amounts and dates, and CMDB identifiers; customers can flip any field |
 | 2 | How much history to keep | All of it, for as-of reads and audit replay |
 | 3 | Can unconfirmed facts be used? | Yes, marked as unconfirmed, except in an agent's authority check, where authority, role, person and KPI ownership must be attested and current |
-| 4 | How often facts must be re-confirmed | Per type: delegated authority 90 days; people, roles and ownership 180 days; everything else 365 days; customers can change them |
+| 4 | How often facts must be re-confirmed | Per type: delegated authority 90 days; people, roles and ownership 180 days; everything else 365 days; customers can change them (Administration > Governance) |
 
 The per-field defaults for decision 1 shipped as proposed; customers can flip any field.
