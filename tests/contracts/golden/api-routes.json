@@ -77,6 +77,18 @@
       "422"
     ]
   },
+  "GET /api/v1/catalog/lineage": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
+  "GET /api/v1/catalog/lineage/settings": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
   "GET /api/v1/changesets": {
     "params": [
       "limit? (query)",
@@ -500,6 +512,27 @@
     "status": [
       "200",
       "422"
+    ]
+  },
+  "POST /api/v1/catalog/lineage/changed": {
+    "body": {
+      "application/json": {
+        "anyOf": [
+          "object",
+          "null"
+        ]
+      }
+    },
+    "params": [],
+    "status": [
+      "202",
+      "422"
+    ]
+  },
+  "POST /api/v1/catalog/lineage/run": {
+    "params": [],
+    "status": [
+      "200"
     ]
   },
   "POST /api/v1/changesets": {
@@ -1000,6 +1033,16 @@
     "params": [
       "source (path)"
     ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "PUT /api/v1/catalog/lineage/settings": {
+    "body": {
+      "application/json": "object"
+    },
+    "params": [],
     "status": [
       "200",
       "422"

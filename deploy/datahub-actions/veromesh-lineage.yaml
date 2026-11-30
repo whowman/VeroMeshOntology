@@ -1,0 +1,22 @@
+# DataHub Actions pipeline: tell VeroMesh when a dataset's lineage changes, so its system
+# flows are rolled up again (deploy/datahub-actions/README.md).
+name: veromesh_lineage
+source:
+  type: kafka
+  config:
+    connection:
+      bootstrap: ${KAFKA_BOOTSTRAP_SERVER:-localhost:9092}
+      schema_registry_url: ${SCHEMA_REGISTRY_URL:-http://localhost:8081}
+filter:
+  event_type: MetadataChangeLogEvent_v1
+  event:
+    entityType: dataset
+action:
+  type: veromesh_lineage_action:LineageChanged
+  config:
+    url: ${VEROMESH_URL}
+    token_url: ${VEROMESH_TOKEN_URL:-}
+    client_id: ${VEROMESH_CLIENT_ID:-}
+    client_secret_env: VEROMESH_CLIENT_SECRET
+    scope: ${VEROMESH_SCOPE:-}
+    batch_seconds: 10

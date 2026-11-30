@@ -135,4 +135,4 @@ A flow between two systems is **declared** when the CMDB records it (ServiceNow'
 | `declared-flow-not-observed` | info | A declared flow between two systems lineage covers, with no lineage between them: the declaration may be stale. Systems lineage does not reach are not judged |
 | `flow-with-retired-system` | medium | Lineage still shows data moving to or from a retired system |
 
-A system with catalog platforms counts as reached by lineage even with no flows, so a declared flow from or to it is judged.
+A system with catalog platforms counts as reached by lineage even with no flows, so a declared flow from or to it is judged. Where VeroMesh can reach DataHub, the service keeps the catalog's flows current itself: nightly, and soon after DataHub reports a lineage change (`GET /api/v1/catalog/lineage` says when it last ran and what it found; deploy/datahub-actions/README.md).

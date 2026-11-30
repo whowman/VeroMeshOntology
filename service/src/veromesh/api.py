@@ -43,6 +43,7 @@ from . import (
     gcsetup,
     incremental,
     licence,
+    lineage,
     mcp_server,
     meetings,
     modelmeasures,
@@ -249,11 +250,12 @@ def create_app(
             if s.gateway_job
             else None
         )
+        app.state.lineage_job = lineage.Job(lambda: lineage_of(app)).start() if s.lineage_job else None
         try:
             async with app.state.mcp.session_manager.run(), app.state.gateway_mcp.run():
                 yield
         finally:
-            for j in (job, notices, held):
+            for j in (job, notices, held, app.state.lineage_job):
                 if j is not None:
                     j.stop()
 
@@ -320,6 +322,22 @@ def create_app(
                 channels["teams"] = bot
             a.state.notifier = n
         return a.state.notifier
+
+    def lineage_of(a: FastAPI) -> lineage.Lineage:
+        """DataHub's lineage rolled up to system flows (built on first use, kept with the app)."""
+        if getattr(a.state, "lineage", None) is None:
+            c = a.state.settings or get_settings()
+            svc_ = a.state.service
+            a.state.lineage = lineage.Lineage(
+                svc_.store,
+                lambda: svc_.datahub.datasets_with_lineage(),
+                base=c.instance_base,
+                ontology_dir=c.ontology_dir,
+                settings_store=usage_of(a).store,
+                decision_log=a.state.decision_log,
+                settle=c.lineage_debounce_s,
+            )
+        return a.state.lineage
 
     def gateway_of(a: FastAPI) -> gateway.Gateway:
         """The MCP gateway (built on first use, kept with the app)."""
@@ -803,6 +821,66 @@ def create_app(
         except changesets.Conflict as exc:
             return JSONResponse(status_code=422, content={"detail": str(exc), "report": exc.report})
         return {**out, **published(s, dl, who, before, None, None)}
+
+    @app.get("/api/v1/catalog/lineage", dependencies=need(auth.READ), tags=["systems"])
+    def lineage_status() -> dict:
+        """The roll-up of DataHub's lineage to system flows: whether it is on, the last run (when
+        and why it ran, how many datasets it read and placed on systems, the flows it found, the
+        platforms no system claims, its problems or error), and the changes reported since this
+        copy of the service started."""
+        job = getattr(app.state, "lineage_job", None)
+        lin = lineage_of(app)
+        s = lin.settings()
+        return {
+            **s,
+            "timeZone": clock.zone_name(),
+            "nextNightly": lineage.next_nightly(s["nightlyAt"]).isoformat(timespec="minutes")
+            if s["enabled"]
+            else None,
+            "job": job is not None,
+            "changesSeen": job.changes if job else 0,
+            "last": lin.last,
+        }
+
+    @app.get("/api/v1/catalog/lineage/settings", dependencies=need(auth.ADMIN), tags=["systems"])
+    def lineage_settings_get() -> dict:
+        """Whether the roll-up runs (``enabled``), its nightly time (``nightlyAt``, HH:MM in the
+        install's time zone) and how long lineage must be quiet before it runs after changes
+        (``settleSeconds``)."""
+        return lineage_of(app).settings()
+
+    @app.put("/api/v1/catalog/lineage/settings", dependencies=need(auth.ADMIN), tags=["systems"])
+    def lineage_settings_put(who: Who, body: Annotated[dict, Body()]) -> dict:
+        """Change ``enabled``, ``nightlyAt`` or ``settleSeconds`` (only what is given changes); the
+        change is on the decision log."""
+        try:
+            return lineage_of(app).put_settings(body, by=who.subject)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.post("/api/v1/catalog/lineage/run", dependencies=need(auth.ADMIN), tags=["systems"])
+    def lineage_run() -> dict:
+        """Roll DataHub's lineage up to system flows now, whether or not it is on."""
+        try:
+            return lineage_of(app).run("requested")
+        except Exception as e:  # noqa: BLE001 — DataHub unreachable, or refused
+            raise HTTPException(502, f"DataHub's lineage could not be read: {e}") from e
+
+    @app.post(
+        "/api/v1/catalog/lineage/changed",
+        dependencies=need(auth.CONNECTOR),
+        status_code=202,
+        tags=["systems"],
+    )
+    def lineage_changed(body: Annotated[dict | None, Body()] = None) -> dict:
+        """DataHub says lineage changed (deploy/datahub-actions sends this): the flows are rolled
+        up again once changes have settled. ``urns``: the datasets that changed (counted).
+        While the roll-up is off the report is accepted and ignored (``ignored``)."""
+        job = getattr(app.state, "lineage_job", None)
+        if job is None or not lineage_of(app).enabled:
+            return {"ignored": "The lineage roll-up is off (Administration > Lineage)."}
+        n = len((body or {}).get("urns") or []) or 1
+        return {"rollUpInSeconds": round(job.changed(n)), "changesSeen": job.changes}
 
     @app.get("/api/v1/flows", dependencies=need(auth.READ), tags=["systems"])
     def flows_list(s: Svc, system: str | None = None) -> dict:

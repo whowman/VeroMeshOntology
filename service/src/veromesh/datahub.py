@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -97,6 +98,11 @@ class DataHubPort(Protocol):
     def columns_with_terms(self, terms: list[str]) -> list[dict]:
         """Columns (schema fields) carrying any of these glossary term or tag URNs, as
         ``{"column", "dataset", "fieldPath", "terms"}``; ``terms`` lists the ones it carries."""
+        ...
+
+    def datasets_with_lineage(self, page_size: int = 500) -> Iterable[dict]:
+        """Every dataset, as DataHub's OpenAPI v3 gives it, with its ``upstreamLineage`` and
+        ``dataPlatformInstance`` aspects (for lineage.py's roll-up to systems)."""
         ...
 
 
@@ -299,3 +305,19 @@ class DataHubSdkPort:
                 col = make_schema_field_urn(ds, path)
                 out[col] = {"column": col, "dataset": ds, "fieldPath": path, "terms": sorted(m)}
         return [out[k] for k in sorted(out)]
+
+    def datasets_with_lineage(self, page_size: int = 500) -> Iterable[dict]:
+        url = f"{self._graph.config.server.rstrip('/')}/openapi/v3/entity/dataset"
+        scroll = None
+        while True:
+            params: dict = {"count": page_size, "aspects": ["upstreamLineage", "dataPlatformInstance"]}
+            params["systemMetadata"] = "false"
+            if scroll:
+                params["scrollId"] = scroll
+            r = self._graph._session.get(url, params=params)
+            r.raise_for_status()
+            page = r.json()
+            yield from page.get("entities") or []
+            scroll = page.get("scrollId")
+            if not scroll or not page.get("entities"):
+                return
