@@ -64,7 +64,7 @@ again, then do steps 3 to 5.
 
 3. **Let Microsoft reach the endpoint.** `POST /api/v1/teams/messages` must be reachable
    from the internet without a browser challenge. If a WAF or Cloudflare sits in front, it
-   needs a rule that lets the path through. VeroMesh checks every request's Bot Framework
+   needs a rule that lets the path through. Cloudflare's Bot Fight Mode, on the free plan, cannot be exempted by any rule: see deploy/azure/README.md, "Running scripts against dev from Cloud Shell". VeroMesh checks every request's Bot Framework
    token itself: the issuer, this bot as audience, the signature, the service URL and the
    tenant.
 4. **Install the app for people** (Teams administrator). In the Teams admin center, go to

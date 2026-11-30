@@ -46,7 +46,7 @@ emails set to the two sign-ins and the invoice assistant linked to the app from 
 then attests every fact as you (Dana, AP manager), because the check relies only on attested
 facts. It ends with one check, which should say `allow`.
 
-If `az account get-access-token` asks you to sign in again, run `az login` and retry.
+If the token step fails with `not a supported MSI token audience`, Cloud Shell has signed `az` in as its own identity (it does so in each new session): run `az logout`, then `az login --use-device-code --scope "api://6a85ba9a-b165-4ea8-875c-136db8c7dbc6/access_as_user"`, and retry. If a call gets `403` with "Just a moment...", Cloudflare's browser check stopped it: run the script through the tunnel (`--url http://localhost:8700`; deploy/azure/README.md, "Running scripts against dev from Cloud Shell"). The same check is likely to stop Copilot Studio's own calls to `/mcp`, from Microsoft's servers: settle that first (the same section).
 
 ## 4. Add VeroMesh as a tool in Copilot Studio
 
