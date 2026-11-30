@@ -232,6 +232,8 @@ Applications and platforms.
 | Sensitivity |  | one of: `Public`, `Internal`, `Confidential`, `Restricted` | The highest sensitivity of the data the system holds. |
 | Regulatory scope |  | ID of Policies (several, separated by `;`) | IDs of regulations that apply. |
 | Sends data to systems |  | ID of Systems (several, separated by `;`) | IDs of the systems this one sends data to, as declared (the CMDB, or its owner). Compared with the flows lineage shows. |
+| Catalog platforms |  | text (several, separated by `;`) | Where the catalog (DataHub) finds this system's datasets: a platform (oracle), a platform and instance (oracle/fusion_prod), or their URNs. |
+| Lineage flows to systems |  | ID of Systems (several, separated by `;`) | Filled by the DataHub lineage connector: the systems the catalog's lineage shows this one sending data to. Observed, not declared. |
 
 ## Data products
 

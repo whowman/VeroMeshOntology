@@ -1273,6 +1273,25 @@
         "targets": [
           "systems"
         ]
+      },
+      {
+        "help": "Where the catalog (DataHub) finds this system's datasets: a platform (oracle), a platform and instance (oracle/fusion_prod), or their URNs. Separate several with ';'.",
+        "key": "catalogPlatforms",
+        "kind": "text",
+        "label": "Catalog platforms",
+        "multi": true,
+        "required": false
+      },
+      {
+        "help": "Filled by the DataHub lineage connector: the systems the catalog's lineage shows this one sending data to. Observed, not declared.",
+        "key": "lineageFlowsToSystems",
+        "kind": "ref",
+        "label": "Lineage flows to systems",
+        "multi": true,
+        "required": false,
+        "targets": [
+          "systems"
+        ]
       }
     ],
     "help": "Applications and platforms.",

@@ -44,6 +44,22 @@
       },
       "options": []
     },
+    "datahub-lineage": {
+      "args": [],
+      "commands": {
+        "import": {
+          "args": [],
+          "options": [
+            "--url",
+            "--page-size",
+            "--source",
+            "--mode ['replace', 'merge']",
+            "--dry-run"
+          ]
+        }
+      },
+      "options": []
+    },
     "dbt": {
       "args": [],
       "commands": {

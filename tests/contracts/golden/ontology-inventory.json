@@ -601,7 +601,15 @@
         },
         {
           "class": "vmo:System",
+          "path": "vmo:lineageFlowsTo"
+        },
+        {
+          "class": "vmo:System",
           "path": "vmo:sendsDataTo"
+        },
+        {
+          "datatype": "xsd:string",
+          "path": "vmo:catalogPlatform"
         },
         {
           "maxCount": "1",
@@ -994,6 +1002,15 @@
         "kind": "owl:ObjectProperty",
         "range": []
       },
+      "vmo:catalogPlatform": {
+        "domain": [
+          "vmo:System"
+        ],
+        "kind": "owl:DatatypeProperty",
+        "range": [
+          "xsd:string"
+        ]
+      },
       "vmo:catalogTerm": {
         "domain": [
           "vmo:DataElement"
@@ -1297,6 +1314,15 @@
         "kind": "owl:DatatypeProperty",
         "range": [
           "xsd:decimal"
+        ]
+      },
+      "vmo:lineageFlowsTo": {
+        "domain": [
+          "vmo:System"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "vmo:System"
         ]
       },
       "vmo:materialityThreshold": {
