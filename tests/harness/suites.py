@@ -143,9 +143,10 @@ SUITES: list[Suite] = [
         name="setup-scripts",
         component="deploy",
         tier="quick",
-        description="Setup scripts run against a stand-in Azure CLI: the Teams bot's app package, its hand-over to setup.sh, reruns",
+        description="Setup scripts run against a stand-in Azure CLI: the Teams bot's app package, its hand-over to setup.sh, reruns;"
+        " and the DataHub Actions action that reports lineage changes",
         steps=(f"{PYTEST} tests/deploy --junitxml={{results}}/setup-scripts.xml",),
-        covers=("tests/deploy",),
+        covers=("tests/deploy", "deploy/datahub-actions"),
     ),
     Suite(
         name="compose",

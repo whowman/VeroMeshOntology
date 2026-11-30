@@ -105,6 +105,7 @@ Refuse if any step refuses, else consult if anyone must be consulted, else allow
 - Above the agent's limit, the principal may approve (taking responsibility; a candidate for extending the delegation). A refusal is never "rejected": it stands until approved.
 - The principal or an informed owner may stop an allowed action (rejected).
 - The agent reports `done` or `not_done`, once the decision stands as allowed or approved. Per-day thresholds count actions taken: allowed ones, and consulted ones once done.
+- DataHub's lineage rolled up to system flows (`src/veromesh/lineage.py`; `VEROMESH_LINEAGE_JOB`, nightly and after `POST /api/v1/catalog/lineage/changed` once changes settle).
 - System flows (`src/veromesh/flows.py`, `GET /api/v1/flows`): observed flows rolled up from data product lineage, declared ones (`sendsDataTo`), and where they differ, as findings to the sending system's owner.
 - Consulted owners are told: by email or a Teams card with Approve and Reject (`src/veromesh/notify.py`, `src/veromesh/teams.py`; the notice settings' `decisions`), each notice on the log referring to the decision.
 - Measures (working definitions, to confirm against the white paper): **override rate**, decisions a person overruled (an allow stopped, a refusal approved) over all decisions; **consultation precision**, of consultations answered, the share the owner rejected (low: owners are asked about things they always approve); **delegation extended**, the share of decisions within the agent's own delegation, and escalations the principal approved.

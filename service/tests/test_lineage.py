@@ -1,0 +1,139 @@
+"""DataHub's lineage rolled up to system flows by the service, nightly and after changes."""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from veromesh import lineage as L
+from veromesh.api import create_app
+from veromesh.config import Settings
+
+API = "/api/v1"
+
+
+def ds(platform, name, instance=None, upstreams=()):
+    e = {
+        "urn": urn(platform, name),
+        "upstreamLineage": {"value": {"upstreams": [{"dataset": u} for u in upstreams]}},
+    }
+    if instance:
+        e["dataPlatformInstance"] = {
+            "value": {"instance": f"urn:li:dataPlatformInstance:(urn:li:dataPlatform:{platform},{instance})"}
+        }
+    return e
+
+
+def urn(platform, name):
+    return f"urn:li:dataset:(urn:li:dataPlatform:{platform},{name},PROD)"
+
+
+INVOICES = urn("oracle", "fusion.ap.invoices")
+LAKE = urn("databricks", "lake.bronze.ap_invoices")
+
+
+class Catalog:
+    """The service's DataHub connection, as far as the roll-up uses it."""
+
+    def __init__(self, datasets):
+        self.datasets = datasets
+        self.reads = 0
+
+    def datasets_with_lineage(self, page_size=500):
+        self.reads += 1
+        yield from self.datasets
+
+
+@pytest.fixture
+def app(service):
+    catalog = Catalog(
+        [
+            ds("oracle", "fusion.ap.invoices", instance="fusion_prod"),
+            ds("databricks", "lake.bronze.ap_invoices", upstreams=[INVOICES]),
+            ds("kafka", "events", upstreams=[LAKE]),
+        ]
+    )
+    service.datahub = catalog
+    settings = Settings(rdf_store="memory", auth_disabled=True, lineage_job=True, lineage_debounce_s=0.3)
+    a = create_app(service, settings)
+    with TestClient(a) as c:
+        cs = c.post(f"{API}/changesets", json={"source": "cmdb"}).json()["id"]
+        systems = [
+            {"id": "ERP", "name": "Oracle Fusion ERP", "catalogPlatforms": ["oracle/fusion_prod"]},
+            {
+                "id": "LAKE",
+                "name": "Lakehouse",
+                "catalogPlatforms": ["databricks"],
+                "sendsDataToSystems": ["ERP"],
+            },
+        ]
+        c.post(
+            f"{API}/changesets/{cs}/items",
+            json={"items": [{"type": "systems", "op": "upsert", "entity": s} for s in systems]},
+        )
+        assert c.post(f"{API}/changesets/{cs}/commit").status_code == 200
+        yield c, catalog
+
+
+def test_a_roll_up_writes_the_flows_and_says_what_it_found(app):
+    c, _ = app
+    out = c.post(f"{API}/catalog/lineage/run").json()
+    assert out["written"] and out["flows"] == {"ERP": {"LAKE": 1}} and out["unplaced"] == {"kafka": 1}
+    assert (out["datasets"], out["placed"], out["reason"]) == (3, 2, "requested")
+    flows = c.get(f"{API}/flows").json()
+    assert [(f["from"], f["to"], f["declared"]) for f in flows["observed"]] == [("ERP", "LAKE", False)]
+    kinds = {(m["kind"], m["from"], m["to"]) for m in flows["mismatches"]}
+    assert kinds == {("undeclared-flow", "ERP", "LAKE"), ("declared-flow-not-observed", "LAKE", "ERP")}
+    status = c.get(f"{API}/catalog/lineage").json()
+    assert status["job"] and status["last"]["flows"] == {"ERP": {"LAKE": 1}}
+    assert "datahub-lineage" in str(c.get(f"{API}/sources").json())
+
+
+def test_lineage_changes_are_rolled_up_once_they_settle(app):
+    c, catalog = app
+    for _ in range(3):  # a burst of changes: one roll-up
+        r = c.post(f"{API}/catalog/lineage/changed", json={"urns": [LAKE, INVOICES]})
+        assert r.status_code == 202 and r.json()["rollUpInSeconds"] >= 0
+    assert catalog.reads == 0
+    for _ in range(50):
+        time.sleep(0.1)
+        if catalog.reads:
+            break
+    time.sleep(0.5)
+    assert catalog.reads == 1
+    last = c.get(f"{API}/catalog/lineage").json()
+    assert last["changesSeen"] == 6 and last["last"]["reason"] == "lineage changed"
+
+
+def test_a_flow_that_leaves_the_lineage_stops_being_observed(app):
+    c, catalog = app
+    c.post(f"{API}/catalog/lineage/run")
+    catalog.datasets = [
+        ds("oracle", "fusion.ap.invoices", instance="fusion_prod"),
+        ds("databricks", "lake.bronze.ap_invoices"),
+    ]
+    assert c.post(f"{API}/catalog/lineage/run").json()["flows"] == {}
+    assert c.get(f"{API}/flows").json()["observed"] == []
+
+
+def test_without_catalog_platforms_nothing_is_written(service):
+    service.datahub = Catalog([ds("oracle", "x.y.z")])
+    with TestClient(create_app(service, Settings(rdf_store="memory", auth_disabled=True))) as c:
+        out = c.post(f"{API}/catalog/lineage/run").json()
+        assert not out["written"] and "Catalog platforms" in out["problems"][0]
+        r = c.post(f"{API}/catalog/lineage/changed")
+        assert r.status_code == 409 and "VEROMESH_LINEAGE_JOB" in r.json()["detail"]
+
+
+def test_two_systems_claiming_one_platform_are_a_problem():
+    out = L.rollup(
+        [ds("databricks", "a")],
+        [
+            {"id": "A", "catalogPlatforms": ["databricks"]},
+            {"id": "B", "catalogPlatforms": "urn:li:dataPlatform:databricks"},
+        ],
+    )
+    assert out["problems"] == ["systems A and B both claim catalog platform urn:li:dataPlatform:databricks"]
+    assert out["placed"] == 0
