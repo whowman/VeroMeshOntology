@@ -1,5 +1,6 @@
 /* VeroMesh Administration: the install's licence, its usage reports, notices to owners, the
-   MCP gateway's systems and the governance settings. Administrators only.
+   MCP gateway's systems, the roll-up of DataHub's lineage to system flows and the governance
+   settings. Administrators only.
    Plain JavaScript, no build step; sign-in, the API helper and the licence banner are in
    /common/vm.js. Every value from the API is written with textContent, never as HTML. */
 "use strict";
@@ -508,9 +509,91 @@ function wireGovernance() {
   });
 }
 
+// ------------------------------------------------------------------ lineage
+
+const REASON = { nightly: "Nightly", "lineage changed": "After DataHub reported lineage changes", requested: "Run from here" };
+
+function lineageLast(o) {
+  const box = $("#lineage-last");
+  const last = o.last;
+  if (!last) { box.replaceChildren(el("div", "empty", "Not run yet.")); return; }
+  const parts = [];
+  const head = el("p", "meta", `${when(last.at)} · ${REASON[last.reason] || last.reason}`);
+  parts.push(head);
+  if (last.error) {
+    parts.push(el("p", null, "DataHub's lineage could not be read: " + last.error));
+    parts.push(el("p", "meta", "Check VeroMesh's DataHub connection (VEROMESH_DATAHUB_GMS_URL and its token). Where VeroMesh cannot reach DataHub, run the datahub-lineage connector instead (docs/connectors.md)."));
+    box.replaceChildren(...parts);
+    return;
+  }
+  const flows = Object.entries(last.flows || {}).flatMap(([from, to]) => Object.entries(to).map(([t, n]) => [from, t, n]));
+  const tiles = el("div", "tiles");
+  const tile = (label, value, detail) => { const t = el("div", "tile"); t.append(el("div", "label", label), el("div", "value", value), el("div", "detail", detail)); return t; };
+  tiles.append(
+    tile("Datasets read", num(last.datasets || 0), `${num(last.placed || 0)} placed on systems`),
+    tile("Flows between systems", num(flows.length), last.written ? "Written as source datahub-lineage" : "Not written"),
+    tile("Lineage changes reported", num(o.changesSeen || 0), "Since this copy of VeroMesh started"),
+  );
+  parts.push(tiles);
+  for (const p of last.problems || []) parts.push(el("div", "message error", p));
+  if (flows.length) {
+    parts.push(el("h3", null, "Flows"));
+    const table = el("table");
+    const hr = el("tr");
+    for (const h of ["From system", "To system", "Datasets"]) hr.append(el("th", null, h));
+    table.append(hr);
+    for (const [from, to, n] of flows) { const tr = el("tr"); tr.append(el("td", null, from), el("td", null, to), el("td", null, num(n))); table.append(tr); }
+    parts.push(table);
+  }
+  const unplaced = Object.entries(last.unplaced || {});
+  if (unplaced.length) {
+    parts.push(el("h3", null, "Platforms no system claims"));
+    parts.push(el("p", "meta", "Datasets on these platforms are not on any system. Add the platform to a system's catalog platforms if its data matters to the flows."));
+    const table = el("table");
+    const hr = el("tr");
+    for (const h of ["Platform", "Datasets"]) hr.append(el("th", null, h));
+    table.append(hr);
+    for (const [p, n] of unplaced) { const tr = el("tr"); tr.append(el("td", "mono", p), el("td", null, num(n))); table.append(tr); }
+    parts.push(table);
+  }
+  box.replaceChildren(...parts);
+}
+
+async function showLineage() {
+  try {
+    const o = await api("/api/v1/catalog/lineage");
+    $("#l-enabled").value = String(o.enabled);
+    $("#l-at").value = o.nightlyAt;
+    $("#l-settle").value = String(Math.round(o.settleSeconds));
+    $("#l-zone").textContent = `(${o.timeZone})`;
+    $("#l-next").textContent = o.nextNightly ? `Next nightly run: ${when(o.nextNightly)}.` : "Off: it runs only when you run it from here.";
+    lineageLast(o);
+  } catch (e) { say(e.message, "error"); }
+}
+
+function wireLineage() {
+  $("#lineage-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try {
+      const body = { enabled: $("#l-enabled").value === "true", nightlyAt: $("#l-at").value, settleSeconds: Number($("#l-settle").value) };
+      const s = await api("/api/v1/catalog/lineage/settings", { method: "PUT", body });
+      say(s.enabled ? `Saved. The lineage roll-up is on: nightly at ${s.nightlyAt} and after changes.` : "Saved. The lineage roll-up is off.", "ok");
+      showLineage();
+    } catch (e) { say(e.message, "error"); }
+  });
+  $("#l-run").addEventListener("click", async () => {
+    try {
+      const r = await api("/api/v1/catalog/lineage/run", { method: "POST" });
+      const n = Object.values(r.flows || {}).reduce((a, to) => a + Object.keys(to).length, 0);
+      say(r.written ? `Rolled up ${num(r.datasets)} datasets: ${count(n, "flow", "flows")} between systems.` : `Nothing written: ${(r.problems || []).join("; ")}`, r.written ? "ok" : "error");
+    } catch (e) { say(e.message, "error"); }
+    showLineage();
+  });
+}
+
 // ------------------------------------------------------------------ tabs and start
 
-const SHOW = { licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, governance: showGovernance };
+const SHOW = { licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, lineage: showLineage, governance: showGovernance };
 
 function openTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
@@ -541,6 +624,7 @@ async function start() {
     wireUsage();
     wireNotices();
     wireGateway();
+    wireLineage();
     wireGovernance();
     licenceBanner();
     openTab(SHOW[location.hash.slice(1)] ? location.hash.slice(1) : "licence");

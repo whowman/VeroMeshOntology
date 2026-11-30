@@ -941,3 +941,9 @@ def test_need_to_know_setting():
     )
     assert e["VEROMESH_PERSONAL_FIELDS"]["value"] == "email,employeeId,reportsTo,name"
     assert e["VEROMESH_AGENT_PERSONAL_FIELDS"]["value"] == "email"
+
+
+def test_the_lineage_roll_up_is_set_in_administration_not_helm():
+    c = one(render(), "Deployment")["spec"]["template"]["spec"]["containers"][0]
+    assert not [e for e in c.get("env", []) if e["name"].startswith("VEROMESH_LINEAGE")]
+    assert "lineage" not in yaml.safe_load((CHART / "values.yaml").read_text())["api"]

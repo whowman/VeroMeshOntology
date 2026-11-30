@@ -126,6 +126,11 @@ class Settings(BaseSettings):
     # right after the answer, and by a sweep this often (answers given in Teams, restarts).
     gateway_job: bool = True
     gateway_interval_s: float = 60.0
+    # DataHub's lineage rolled up to system flows (lineage.py): nightly and, once changes have
+    # settled, after DataHub Actions says lineage changed, while an administrator has it on
+    # (Administration > Lineage, where its run time and settle time are set; off until then).
+    lineage_job: bool = True
+    lineage_debounce_s: float = 120.0  # the settle time until an administrator sets one
     # The Teams channel (teams.py): the VeroMesh bot's Entra application ID and client
     # secret, and the customer's tenant. Unset: no Teams channel.
     teams_app_id: str | None = None
