@@ -7,7 +7,9 @@ What it reads (``/api/now/table/{table}``, basic authentication or an OAuth toke
   now ServiceNow Enterprise Architecture): name, number, ``owned_by`` (business owner),
   ``managed_by`` (technical owner), ``business_criticality``, ``install_status``;
 * ``sys_user``: the people, with ``employee_number`` (synced from HR), ``user_name``, name and
-  email; every active user, and every user named as an application's owner even if inactive.
+  email; every active user, and every user named as an application's owner even if inactive;
+* ``cmdb_rel_ci`` with ``type.name=Sends data to::Receives data from``: the data flows the CMDB
+  records between applications (the parent sends to the child), as declared flows.
 
 What it writes, in two sources (``import`` loads both):
 
@@ -21,7 +23,8 @@ In detail:
 
 * **systems**: ID = the application's number (e.g. APM0001000), the CMDB ID (its sys_id),
   name, criticality (1 critical, 2 high, 3 medium, 4 low), lifecycle (installed: active;
-  retired: retired), and its business and technical owner **roles**;
+  retired: retired), its business and technical owner **roles**, and the applications it
+  sends data to (``sendsDataToSystems``: declared flows, compared with lineage's observed ones);
 * **roles**: one per owner of each application ("Business owner of Epic EHR"), because
   ownership in VeroMesh sits with a role, and the CMDB names a person;
 * **people**: matched to the people VeroMesh holds: the employee number when it is an
@@ -121,9 +124,11 @@ class ServiceNowCmdbConnector(BatchConnector):
         self.by_id = {str(p["id"]): p for p in people}
         self.apps: list[dict] = []
         self.unowned: list[str] = []
+        self.sends: dict[str, list[str]] = {}  # application sys_id -> the applications it sends data to
 
     def describe(self) -> str:
-        return f"ServiceNow CMDB: {len(self.apps)} business applications"
+        flows = sum(len(v) for v in self.sends.values())
+        return f"ServiceNow CMDB: {len(self.apps)} business applications, {flows} declared data flows"
 
     def fingerprint(self) -> str | None:
         return f"servicenow-{self.part}"
@@ -147,6 +152,14 @@ class ServiceNowCmdbConnector(BatchConnector):
                     )
             return
         self.apps = list(self.client.rows("cmdb_ci_business_app"))
+        number = {
+            a["sys_id"]: _slug(str(a.get("number") or a["sys_id"])) for a in self.apps if a.get("sys_id")
+        }
+        for rel in self.client.rows(REL_TABLE, query=f"type.name={SENDS}", fields="parent,child,type"):
+            src, dst = _ref(rel.get("parent")), _ref(rel.get("child"))
+            if src in number and dst in number and src != dst:  # between business applications
+                if number[dst] not in self.sends.setdefault(src, []):
+                    self.sends[src].append(number[dst])
         owners: dict[str, list[str]] = {}  # sys_user sys_id -> owner role IDs
         for a in self.apps:
             num = str(a.get("number") or a.get("sys_id"))
@@ -189,6 +202,7 @@ class ServiceNowCmdbConnector(BatchConnector):
             if crit in CRITICALITY:
                 e["criticality"] = CRITICALITY[crit]
             e["lifecycle"] = "retired" if str(a.get("install_status")) in RETIRED else "active"
+            e["sendsDataToSystems"] = sorted(self.sends.get(a.get("sys_id"), []))
             items = []
             for field, kind, key, label in (
                 ("owned_by", "BusinessOwner", "businessOwner", "Business owner"),
@@ -265,6 +279,7 @@ CAPABILITY_TABLE = "cmdb_ci_business_capability"
 APP_TABLE = "cmdb_ci_business_app"
 REL_TABLE = "cmdb_rel_ci"
 PROVIDES = "Provided by::Provides"  # CSDM: a business capability is provided by its applications
+SENDS = "Sends data to::Receives data from"  # a data flow between CIs: the parent sends to the child
 
 
 class SystemMatcher:

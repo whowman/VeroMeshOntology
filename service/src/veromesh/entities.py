@@ -797,6 +797,15 @@ SHEETS: tuple[Sheet, ...] = (
                 multi=True,
                 help="IDs of regulations that apply.",
             ),
+            Col(
+                "Sends data to systems",
+                "ref",
+                VMO.sendsDataTo,
+                ("Systems",),
+                multi=True,
+                help="IDs of the systems this one sends data to, as declared (the CMDB, or its owner). Compared "
+                "with the flows lineage shows. Separate several with ';'.",
+            ),
         ),
         help="Applications and platforms.",
     ),

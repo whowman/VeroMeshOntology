@@ -215,6 +215,15 @@
       "422"
     ]
   },
+  "GET /api/v1/flows": {
+    "params": [
+      "system? (query)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
   "GET /api/v1/gateway/settings": {
     "params": [],
     "status": [

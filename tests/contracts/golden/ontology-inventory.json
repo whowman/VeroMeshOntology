@@ -600,6 +600,10 @@
           "severity": "sh:Warning"
         },
         {
+          "class": "vmo:System",
+          "path": "vmo:sendsDataTo"
+        },
+        {
           "maxCount": "1",
           "path": "vmo:cmdbId"
         },
@@ -621,7 +625,7 @@
         }
       ],
       "severity": "",
-      "sparqlRules": 0,
+      "sparqlRules": 1,
       "target": [
         "vmo:System"
       ]
@@ -1472,6 +1476,15 @@
         "kind": "owl:DatatypeProperty",
         "range": [
           "xsd:string"
+        ]
+      },
+      "vmo:sendsDataTo": {
+        "domain": [
+          "vmo:System"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "vmo:System"
         ]
       },
       "vmo:sensitivity": {
