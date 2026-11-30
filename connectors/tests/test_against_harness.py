@@ -1,6 +1,7 @@
 """The Workday and Entra ID connectors against the VeroMesh test harness (a simulated company).
 
-Skipped unless the harness is installed:
+Skipped unless the harness is installed (scripts/test.sh installs the commit deploy/versions.env
+pins, and its test-harness suite fails rather than skips without it):
 
     pip install "veromesh-test-harness @ git+https://github.com/whowman/VeroMeshTestHarness"
 
@@ -10,13 +11,18 @@ company whose truth it knows, with each system's quirks recorded as defects.
 
 from __future__ import annotations
 
+import os
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
-harness_truth = pytest.importorskip("harness.truth")
-harness_app = pytest.importorskip("harness.app")
+if os.environ.get("VEROMESH_REQUIRE_HARNESS"):  # CI's test-harness suite: missing is a failure
+    import harness.app as harness_app
+    import harness.truth as harness_truth
+else:
+    harness_truth = pytest.importorskip("harness.truth")
+    harness_app = pytest.importorskip("harness.app")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -461,7 +467,6 @@ def test_leanix_links_the_same_applications_except_one_entered_by_hand(http, com
 def test_the_mcp_gateway_decides_what_reaches_the_erp(company, tmp_path, monkeypatch):
     """The harness's gateway scenarios, against VeroMesh's real MCP gateway: the Invoice
     Assistant calls the ERP's MCP server through it, and the harness records what arrived."""
-    pytest.importorskip("harness.systems.erp_mcp")
     import socket
     import threading
     import time
@@ -478,7 +483,8 @@ def test_the_mcp_gateway_decides_what_reaches_the_erp(company, tmp_path, monkeyp
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     erp = uvicorn.Server(uvicorn.Config(h.app, port=port, log_level="warning"))  # the same harness, on a port
-    threading.Thread(target=erp.run, daemon=True).start()
+    serving = threading.Thread(target=erp.run, daemon=True)
+    serving.start()
     while not erp.started:
         time.sleep(0.05)
     settings = Settings(
@@ -520,3 +526,4 @@ def test_the_mcp_gateway_decides_what_reaches_the_erp(company, tmp_path, monkeyp
             assert arrived == ["approve_invoice", "approve_invoice"]  # the held one, after its approval
     finally:
         erp.should_exit = True
+        serving.join(10)  # a server thread still running at exit can crash the interpreter
