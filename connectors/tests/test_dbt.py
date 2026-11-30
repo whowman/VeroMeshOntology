@@ -233,3 +233,57 @@ def test_a_dry_run_reports_no_columns(http, target):
     seed(http)
     assert main([*API, "dbt", "import", "--dir", str(target), "--dry-run"], http=http) == 0
     assert http.get("/api/v1/catalog/columns/reported").json() == []
+
+
+def test_a_source_runs_on_the_system_its_data_comes_from(http, tmp_path, capsys):
+    """A source's meta.source_system (a name, ID or CMDB ID) or --source-system puts it on the
+    system it is loaded from too, so its lineage rolls up to a flow from that system."""
+    seed(http)
+    erp = {"id": "ERP", "name": "Oracle Fusion ERP", "cmdbId": "ci-erp"}
+    cs = http.post("/api/v1/changesets", json={"source": "cmdb"}).json()["id"]
+    http.post(
+        f"/api/v1/changesets/{cs}/items", json={"items": [{"type": "systems", "op": "upsert", "entity": erp}]}
+    )
+    assert http.post(f"/api/v1/changesets/{cs}/commit").status_code == 200
+    other, oth = table("source", "finance", "bronze", "bank_files")
+    manifest = {
+        **MANIFEST,
+        "sources": {
+            SRC: {
+                **src,
+                "source_name": "finance_bronze",
+                "meta": {**src["meta"], "source_system": "Oracle Fusion ERP"},
+            },
+            other: {**oth, "source_name": "bank", "meta": {"source_system": "SWIFT gateway"}},
+        },
+    }
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    assert main([*API, "dbt", "import", "--dir", str(tmp_path), "--runs-on", "LAKE"], http=http) == 0
+    dps = products(http)
+    assert sorted(dps["finance.bronze.ap_invoices"]["runsOnSystems"]) == ["ERP", "LAKE"]
+    assert dps["finance.silver.invoices"]["runsOnSystems"] in ("LAKE", ["LAKE"])
+    assert dps["finance.bronze.bank_files"]["runsOnSystems"] in ("LAKE", ["LAKE"])  # not held: not invented
+    out = capsys.readouterr().out
+    assert "sources name systems VeroMesh does not hold (SWIFT gateway)" in out
+    flows = http.get("/api/v1/flows").json()
+    assert [(f["from"], f["to"]) for f in flows["observed"]] == [("ERP", "LAKE")]
+    assert flows["mismatches"][0]["kind"] == "undeclared-flow"
+    # --source-system names it by the dbt source name instead
+    assert (
+        main(
+            [
+                *API,
+                "dbt",
+                "import",
+                "--dir",
+                str(tmp_path),
+                "--runs-on",
+                "LAKE",
+                "--source-system",
+                "bank=ERP",
+            ],
+            http=http,
+        )
+        == 0
+    )
+    assert sorted(products(http)["finance.bronze.bank_files"]["runsOnSystems"]) == ["ERP", "LAKE"]
