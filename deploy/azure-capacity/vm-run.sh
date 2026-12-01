@@ -4,7 +4,10 @@
 # settings in front of this file:
 #
 #   REF          the commit to test
-#   MODE         bench (time each size) or grow (load step after step until the machine runs out)
+#   MODE         bench (time each size), grow (load step after step until the machine runs out)
+#                or lineage (tests/perf/lineage_bench.py: the roll-up of DataHub's lineage to system
+#                flows at DATASETS datasets, on the organization SIZES names; Gate 2)
+#   DATASETS     lineage: catalog sizes, comma-separated (default 100000,250000)
 #   SIZES        bench: sizes to run in order, e.g. "medium large" or "xl" (500,000 people)
 #   THROUGHPUT   bench: concurrencies for checks per second, e.g. 1,4,16
 #   HEAP         Fuseki's Java heap, e.g. 16g, or "auto" (a quarter of the machine's memory)
@@ -24,7 +27,7 @@ set -euo pipefail
 LOG=/var/log/veromesh-capacity.log
 WORK=/opt/veromesh-capacity
 REPO=https://github.com/whowman/VeroMeshOntology.git
-: "${REF:?}" "${MODE:=bench}" "${SIZES:=medium large}" "${THROUGHPUT:=1,4,16}" "${HEAP:=auto}" "${STORAGE:=os-disk}" "${COPIES:=1}" "${FUSEKI:=single}"
+: "${REF:?}" "${MODE:=bench}" "${SIZES:=medium large}" "${DATASETS:=100000,250000}" "${THROUGHPUT:=1,4,16}" "${HEAP:=auto}" "${STORAGE:=os-disk}" "${COPIES:=1}" "${FUSEKI:=single}"
 
 fail() {
   echo "FAILED at: $1"
@@ -161,6 +164,15 @@ if [ "$MODE" = grow ]; then
   $PY tests/perf/capacity.py --step 20 --people 1000 --store "$STORE" --log "$DLOG" \
     --stop-rss-gb "$stop" --out results/grow.json >results/grow.txt 2>>"$LOG" || fail "grow"
   tail -c 3500 results/grow.txt
+elif [ "$MODE" = lineage ]; then
+  for size in $SIZES; do
+    step "lineage $size"
+    $PY tests/perf/lineage_bench.py --org "$size" --datasets "$DATASETS" --store "$STORE" --clear --check \
+      --out "results/lineage-$size.json" >"results/lineage-$size.txt" 2>>"$LOG" || echo "(lineage $size: over budget, or failed: see below)"
+    echo
+    echo "=== lineage, organization $size"
+    cat "results/lineage-$size.txt"
+  done
 else
   for size in $SIZES; do
     step "bench $size"

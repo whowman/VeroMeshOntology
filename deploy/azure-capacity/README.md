@@ -75,8 +75,9 @@ They are identifiers, not secrets: without the federated credential, nobody can 
 | Input | What it does |
 | --- | --- |
 | `machine` | The Azure size: `Standard_D4s_v6`, `Standard_D8s_v6`, `Standard_E8s_v6` or `Standard_E16s_v6` |
-| `mode` | `bench` times each size. `grow` loads 20,000 people at a time, measuring after each step, until the service holds 60% of the machine's memory |
-| `sizes` | For `bench`, the sizes in order: `medium` (20,080 people), `large` (100,200), `xl` (500,000; E machines only) |
+| `mode` | `bench` times each size. `grow` loads 20,000 people at a time, measuring after each step, until the service holds 60% of the machine's memory. `lineage` is the systems-tracing load test (Gate 2): the roll-up of DataHub's lineage to system flows at each of `datasets` |
+| `sizes` | For `bench`, the sizes in order: `medium` (20,080 people), `large` (100,200), `xl` (500,000; E machines only). For `lineage`, the organization loaded first: `none`, `small`, `medium` or `large` |
+| `datasets` | For `lineage`, the catalog sizes, default `100000,250000` |
 | `throughput` | Concurrencies for checks per second, default `1,4,16` |
 | `disk_gb` | The machine's premium disk, which Fuseki writes to: `128` (P10, 500 operations a second), `512` (P20, 2,300) or `1024` (P30, 5,000). Premium disks get faster with size. The first D4s v6 run, on 128 GB, wrote 2–4 times slower than a GitHub runner; a larger disk costs about $0.03 (512) or $0.17 (1024) an hour more |
 | `storage` | Where Fuseki and PostgreSQL keep their data. `os-disk` is the machine's network-attached premium disk. `local-nvme` is the local NVMe drive of a size that has one (`Standard_D4ds_v6`); it's wiped when the machine stops, so it's for measuring only. `premium-ssd-v2` is an attached 128 GB Premium SSD v2 disk (low latency, durable), with the machine placed in availability zone 1, which that disk needs. Every Fuseki commit waits for the disk: on a D4s v6 an edit took 380–440 ms on the OS disk and 68–83 ms on the local drive, and at 500,000 people on an E16s v6 236 ms on Premium SSD v2 (all results: `docs/testing.md`) |
@@ -92,6 +93,8 @@ The run order that answers the sizing proposal:
 3. `Standard_E8s_v6`, `bench`, `large`. Then the same machine with `grow`, to find where 64 GB runs out.
 4. `Standard_E16s_v6`, `bench`, `xl`: the Extra large tier, 500,000 people (issue #46). This needs the Esv6 quota raised to 16. Loading takes most of the run, roughly 45–90 minutes.
 
+5. Systems tracing, Gate 2: `Standard_D4s_v6`, `lineage`, `medium`, datasets `100000,250000`, storage `premium-ssd-v2`. About an hour; well under $1.
+
 Runs go one at a time: a run started while another is going waits for it, because the quota does not fit two machines at once.
 
 ## 4. Read the results
@@ -106,6 +109,8 @@ The results show in the run's summary page and at the end of the **Measure** ste
 - the check as the day's decision log grows.
 
 **A `grow` run** prints one line per step.
+
+**A `lineage` run** prints, for each catalog size: loading the systems from a CMDB and matching them again from an EA tool; reading every dataset (pages of 500, as from DataHub); the roll-up alone and the whole run (read, roll up, write), again with nothing changed and after 1% of the lineage changed; the flows, the findings and the matching overview, cold; how many roll-ups 10,000 change reports in a burst cause (one); and peak memory. Lines marked `OVER BUDGET` are over `tests/perf/targets.json` (`lineage`).
 
 Azure returns only the last 4 KB of what the machine prints. Two sizes fit; if a report is cut short, run one size per run. The machine also keeps its full log in `/var/log/veromesh-capacity.log` (use `keep_machine` to read it). Record the numbers in `tests/perf/targets.json` and `docs/testing.md`, and confirm or revise the machine table in the sizing proposal.
 
