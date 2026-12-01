@@ -129,7 +129,26 @@ In memory, on the cloud workspace (4 CPU), 1 December 2026:
 | Roll-ups after 10,000 reports | 1 | 1 |
 | Peak memory | 266 MB | 503 MB |
 
-The `perf` suite runs it at 2,000 datasets with `--check`, and `perf-fuseki` at 20,000 on a real Fuseki. On Azure, Actions > Capacity on Azure with mode `lineage` (deploy/azure-capacity/README.md) runs it on a reference machine against Fuseki and PostgreSQL, after loading an organization; that run is the Gate 2 figure. DataHub's own speed at serving 100,000 datasets is not in it: that is measured against the dev install's DataHub.
+The `perf` suite runs it at 2,000 datasets with `--check`, and `perf-fuseki` at 20,000 on a real Fuseki. On Azure, Actions > Capacity on Azure with mode `lineage` (deploy/azure-capacity/README.md) runs it on a reference machine against Fuseki and PostgreSQL, after loading an organization; that run is the Gate 2 figure.
+
+**On Azure, 1 December 2026** (run 46725300449): Standard_D4s_v6 (4 vCPU, 15 GB), Fuseki on Premium SSD v2 with a 3 GB heap, the medium organization (20,000 people) loaded first. Every figure within budget; **Gate 2's load test is met**.
+
+| | 100,000 datasets | 250,000 | Budget (100,000 / 250,000) |
+| --- | ---: | ---: | ---: |
+| **The whole run: read, roll up, write** | **20.1 s** | **21.7 s** | 300 s / 900 s |
+| Again, nothing changed | 3.1 s | 4.9 s | 300 s / 900 s |
+| Again, after 1% of the lineage changed | 6.5 s | 8.6 s | 300 s / 900 s |
+| Read every dataset (VeroMesh's side) | 0.9 s (112,000 a second) | 1.7 s (144,000 a second) | 120 s / 300 s |
+| The roll-up alone | 0.3 s | 1.1 s | 30 s / 75 s |
+| Flows and mismatches, cold | 2.3 s | 2.2 s | 10 s |
+| Findings, cold | 4.9 s | 5.0 s | 30 s |
+| Matching overview | 1.1 s | 0.8 s | 10 s |
+| Load the 300 systems and their instances (CMDB) | 17.0 s | 15.9 s | 60 s |
+| Load them again from the EA tool, all 300 matched | 4.2 s | 4.9 s | 60 s |
+| Roll-ups after 10,000 reports | 1 | 1 | 1 |
+| Peak memory | 911 MB | 1,086 MB | 4,000 / 6,000 MB |
+
+The number of datasets hardly moves the run: most of it is writing and checking the 300 systems' flows against the rest of the model. What it does not measure is DataHub's own speed at serving 100,000 datasets, which a DataHub holding that many shows (the dev install's, once loaded).
 
 ### Replication under load
 
