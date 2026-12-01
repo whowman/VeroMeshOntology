@@ -121,6 +121,11 @@ vmo:System
     rdfs:label "System" ;
     skos:definition "An application or platform that processes run on and data products are held in, e.g. the ERP. Inventory comes from the CMDB." .
 
+vmo:SystemInstance
+    a owl:Class ;
+    rdfs:label "System instance" ;
+    skos:definition "One running instance of a system, e.g. the ERP's production or test environment, with its own technical owner and the catalog platform its datasets are found on. Not a system itself: flows, processes and data products refer to the system." .
+
 # -----------------------------------------------------------------------------
 # Supporting types
 # -----------------------------------------------------------------------------
@@ -245,10 +250,23 @@ vmo:lineageFlowsTo
     rdfs:range vmo:System ;
     skos:definition "An observed system-to-system flow: the catalog's dataset lineage (DataHub) shows data moving from a dataset on this system to one on that system. Rolled up by the lineage connector; compared with the declared flows (sendsDataTo)." .
 
+vmo:instanceOf
+    a owl:ObjectProperty ;
+    rdfs:label "instance of" ;
+    rdfs:domain vmo:SystemInstance ;
+    rdfs:range vmo:System .
+
+vmo:environment
+    a owl:DatatypeProperty ;
+    rdfs:label "environment" ;
+    rdfs:domain vmo:SystemInstance ;
+    rdfs:range xsd:string ;
+    skos:definition "One of: production, disaster-recovery, test, development, training, other." .
+
 vmo:catalogPlatform
     a owl:DatatypeProperty ;
     rdfs:label "catalog platform" ;
-    rdfs:domain vmo:System ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( vmo:System vmo:SystemInstance ) ] ;
     rdfs:range xsd:string ;
     skos:definition "Where the catalog finds this system's datasets: a DataHub platform (oracle), a platform and instance (oracle/fusion_prod), or their URNs. The most specific match wins when a dataset is placed on a system." .
 
@@ -683,7 +701,7 @@ vmo:lifecycleStatus
 vmo:criticality
     a owl:DatatypeProperty ;
     rdfs:label "criticality" ;
-    rdfs:domain vmo:System ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( vmo:System vmo:SystemInstance ) ] ;
     rdfs:range xsd:string ;
     skos:definition "One of: low, medium, high, critical." .
 
@@ -697,7 +715,7 @@ vmo:signInClientId
     rdfs:domain vmo:AIAgent ;
     rdfs:range xsd:string ;
     skos:definition "The client (application) ID the agent signs in with at the customer's identity provider, as its access tokens carry it (azp, appid or client_id). Links a signed-in agent to this entity, and through it to the one person it acts for." .
-vmo:cmdbId     a owl:DatatypeProperty ; rdfs:label "CMDB ID" ; rdfs:domain vmo:System ; rdfs:range xsd:string .
+vmo:cmdbId     a owl:DatatypeProperty ; rdfs:label "CMDB ID" ; rdfs:domain [ a owl:Class ; owl:unionOf ( vmo:System vmo:SystemInstance ) ] ; rdfs:range xsd:string .
 vmo:catalogUrn
     a owl:DatatypeProperty ;
     rdfs:label "catalog URN" ;

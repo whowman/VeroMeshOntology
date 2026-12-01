@@ -41,6 +41,8 @@ Worked out from the model:
   fidelity's lateness): confirm whether they have left. To the HR source's owner.
 - ``objective-conflict-unsettled`` (medium): two objectives conflict, neither has priority,
   and they share no parent objective whose owner could settle it. To both owners.
+- ``possible-duplicate`` (info): two systems (or instances of one system) that may be the
+  same, by CMDB ID or similar names, not yet decided (matching.py). To stewards.
 - ``undeclared-flow`` (medium), ``declared-flow-not-observed`` (info) and
   ``flow-with-retired-system`` (medium): where the system-to-system flows lineage shows and
   those declared differ (flows.py). To the sending system's owner.
@@ -466,6 +468,21 @@ def _compute(store: RDFStore) -> list[dict]:
             owner_role=m["ownerRole"],
             about={"from": m["from"], "to": m["to"], "via": m.get("via"), "sources": m.get("sources")},
             key=(m["from"], m["to"]),
+        )
+
+    from . import matching as MA
+
+    for cand in MA.candidates(resolved, MA.decisions(store)):
+        a, b = cand["a"], cand["b"]
+        add(
+            "possible-duplicate",
+            "info",
+            {"type": cand["type"], "id": a["id"]},
+            f"{a['name'] or a['id']} ({', '.join(a['sources'])}) and {b['name'] or b['id']} "
+            f"({', '.join(b['sources'])}) may be the same: {'; '.join(cand['reasons'])}. Decide with "
+            "POST /api/v1/matching/decisions (same, or different).",
+            about=cand,
+            key=(b["id"],),
         )
 
     present = {t for t, _ in resolved}

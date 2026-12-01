@@ -319,6 +319,13 @@ def leanix_import(api: ApiSession, args) -> int:
     return 0 if Runner(api, _out).run(conn, opts).ok else 1
 
 
+def _optional(read) -> list[dict]:
+    try:
+        return read()
+    except Exception:  # noqa: BLE001 — a type an older install does not have
+        return []
+
+
 def datahub_lineage_import(api: ApiSession, args) -> int:
     from .plugins import DataHubClient, DataHubLineageConnector
 
@@ -328,6 +335,7 @@ def datahub_lineage_import(api: ApiSession, args) -> int:
     conn = DataHubLineageConnector(
         DataHubClient(SourceApi("DataHub", t, StaticToken(token)), count=args.page_size),
         systems=api.entities("systems"),
+        instances=_optional(lambda: api.entities("system-instances")),  # older installs have none
     )
     opts = RunOptions(source=args.source or "datahub-lineage", mode=args.mode, dry_run=args.dry_run)
     return 0 if Runner(api, _out).run(conn, opts).ok else 1

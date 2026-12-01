@@ -174,7 +174,8 @@ def test_an_owner_who_has_left(ctx):
     assert client.post(f"{API}/changesets/{cs}/commit").status_code == 200
     load_source(client, "workday", "hr", [DANA, LEE])  # Pat is not in HR
     got = found(client, kind="owner-has-left")
-    assert [(f["subject"]["id"], f["about"]["field"]) for f in got] == [("APM1", "businessOwner")]
+    # The CMDB's APM1 "ERP" is the example's ERP (entity matching, by name): one system.
+    assert [(f["subject"]["id"], f["about"]["field"]) for f in got] == [("Erp", "businessOwner")]
     load_source(client, "workday", "hr", [DANA, LEE, {**pat, "employeeId": "E-9"}])  # Pat is employed
     assert not found(client, kind="owner-has-left")
 

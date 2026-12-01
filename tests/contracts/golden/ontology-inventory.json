@@ -580,6 +580,51 @@
         "vmo:Role"
       ]
     },
+    "vms:SystemInstanceShape": {
+      "closed": "false",
+      "properties": [
+        {
+          "class": "vmo:Role",
+          "maxCount": "1",
+          "path": "vmo:technicalOwner"
+        },
+        {
+          "class": "vmo:System",
+          "maxCount": "1",
+          "minCount": "1",
+          "path": "vmo:instanceOf"
+        },
+        {
+          "datatype": "xsd:string",
+          "path": "vmo:catalogPlatform"
+        },
+        {
+          "maxCount": "1",
+          "path": "vmo:cmdbId"
+        },
+        {
+          "maxCount": "1",
+          "path": "vmo:criticality"
+        },
+        {
+          "maxCount": "1",
+          "path": "vmo:environment"
+        },
+        {
+          "maxCount": "1",
+          "path": "vmo:lifecycleStatus"
+        },
+        {
+          "minCount": "1",
+          "path": "rdfs:label"
+        }
+      ],
+      "severity": "",
+      "sparqlRules": 1,
+      "target": [
+        "vmo:SystemInstance"
+      ]
+    },
     "vms:SystemShape": {
       "closed": "false",
       "properties": [
@@ -859,7 +904,8 @@
       "vmo:Role": [
         "org:Role"
       ],
-      "vmo:System": []
+      "vmo:System": [],
+      "vmo:SystemInstance": []
     },
     "properties": {
       "vmo:aboveAmount": {
@@ -1004,7 +1050,7 @@
       },
       "vmo:catalogPlatform": {
         "domain": [
-          "vmo:System"
+          "(vmo:System or vmo:SystemInstance)"
         ],
         "kind": "owl:DatatypeProperty",
         "range": [
@@ -1038,7 +1084,7 @@
       },
       "vmo:cmdbId": {
         "domain": [
-          "vmo:System"
+          "(vmo:System or vmo:SystemInstance)"
         ],
         "kind": "owl:DatatypeProperty",
         "range": [
@@ -1137,7 +1183,7 @@
       },
       "vmo:criticality": {
         "domain": [
-          "vmo:System"
+          "(vmo:System or vmo:SystemInstance)"
         ],
         "kind": "owl:DatatypeProperty",
         "range": [
@@ -1190,6 +1236,15 @@
       "vmo:employeeId": {
         "domain": [
           "vmo:Person"
+        ],
+        "kind": "owl:DatatypeProperty",
+        "range": [
+          "xsd:string"
+        ]
+      },
+      "vmo:environment": {
+        "domain": [
+          "vmo:SystemInstance"
         ],
         "kind": "owl:DatatypeProperty",
         "range": [
@@ -1262,6 +1317,15 @@
         "kind": "owl:ObjectProperty",
         "range": [
           "(vmo:BusinessCapability or vmo:KPI)"
+        ]
+      },
+      "vmo:instanceOf": {
+        "domain": [
+          "vmo:SystemInstance"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "vmo:System"
         ]
       },
       "vmo:jurisdiction": {

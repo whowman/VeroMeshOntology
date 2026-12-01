@@ -62,6 +62,7 @@ RANKING: dict[str, list[str]] = {
     "people": ["hr", "iam", "spreadsheet"],
     "roles": ["hr", "spreadsheet"],
     "systems": ["cmdb", "catalog", "spreadsheet"],
+    "system-instances": ["cmdb", "catalog", "spreadsheet"],
     "authorities": ["erp", "iam", "spreadsheet"],
     "co-approvals": ["erp", "iam", "spreadsheet"],
     "ai-use-cases": ["governance", "spreadsheet"],
@@ -89,6 +90,7 @@ SOURCE_WINS: dict[str, set[str]] = {
     },
     "co-approvals": {"authority", "approverRole", "aboveAmount"},
     "systems": {"name", "cmdbId", "lifecycle"},
+    "system-instances": {"name", "instanceOf", "cmdbId", "lifecycle"},
     # The board decides; a steward can dispute, not overrule.
     "ai-use-cases": {
         "approvedBy",

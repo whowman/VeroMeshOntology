@@ -44,6 +44,7 @@ from . import (
     incremental,
     licence,
     lineage,
+    matching,
     mcp_server,
     meetings,
     modelmeasures,
@@ -929,6 +930,32 @@ def create_app(
         the systems lineage covers, and where the two differ, each routed to the sending system's
         owner (also in the findings). ``system``: only the flows into and out of it."""
         return flows.for_system(flows.system_flows(s.store), system)
+
+    @app.get("/api/v1/matching", dependencies=need(auth.STEWARD), tags=["systems"])
+    def matching_overview(s: Svc) -> dict:
+        """Entity matching (matching.py): the systems and system instances that may be the same
+        (``candidates``: the same CMDB ID or similar names, not yet decided), the aliases in force
+        (an ID a source uses -> the system VeroMesh keeps, how and by whom) and the pairs decided
+        different."""
+        return matching.overview(s.store)
+
+    @app.post("/api/v1/matching/decisions", dependencies=need(auth.STEWARD), tags=["systems"])
+    def matching_decide(s: Svc, c: Cfg, who: Who, body: Annotated[dict, Body()]) -> dict:
+        """Decide a pair: ``{"type": "systems", "a": "...", "b": "...", "verdict": "same" | "different",
+        "keep": "<a or b>"}``. ``same`` keeps one ID and rewrites every source that holds or names the
+        other through a changeset of its own; the other ID becomes an alias, so later loads match it
+        at once. Attestations of the old ID's facts do not carry over (``attestationsNotCarried``).
+        ``different`` stops the pair from being listed or matched."""
+        try:
+            return matching.decide(
+                s.store, body, by=who.subject or "unknown", base=c.instance_base, ontology_dir=c.ontology_dir
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except changesets.Conflict as exc:
+            raise HTTPException(status_code=409, detail={"message": str(exc), "report": exc.report}) from exc
 
     @app.get("/api/v1/findings", dependencies=need(auth.READ), tags=["governance"])
     def findings_list(

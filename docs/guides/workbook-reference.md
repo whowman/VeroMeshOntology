@@ -277,3 +277,21 @@ Which physical columns in DataHub hold each business data element. One row per c
 | --- | --- | --- | --- |
 | Data element | yes | ID of Data elements | ID of the data element the column holds. |
 | Column | yes | text | DataHub column URN: urn:li:schemaField:(<dataset URN>,<field path>). |
+
+# Other sheets
+
+## System instances
+
+Instances of a system (production, test, disaster recovery), each with its own owner and catalog platforms. Flows between systems stay at the system level.
+
+| Column | Required | Holds | What it means |
+| --- | --- | --- | --- |
+| ID | yes | ID | Unique key for this row (see the conventions above). |
+| Name | yes | text | Display name of the system instance. |
+| Instance of | yes | ID of Systems | ID of the system this is an instance of, e.g. the ERP for its production instance. |
+| Environment |  | one of: `production`, `disaster-recovery`, `test`, `development`, `training`, `other` | What the instance is for. |
+| CMDB ID |  | text | The instance's ID in your CMDB, so the two records can be matched. |
+| Technical owner |  | ID of Roles | ID of the role accountable for running this instance, if not the system's technical owner. |
+| Criticality |  | one of: `low`, `medium`, `high`, `critical` | How much the business depends on this instance (a test instance usually less than production). |
+| Lifecycle |  | one of: `planned`, `active`, `retiring`, `retired` | Where the instance is in its life. |
+| Catalog platforms |  | text (several, separated by `;`) | Where the catalog (DataHub) finds this instance's datasets, usually a platform and instance (oracle/fusion_prod). Its datasets count as the system's when flows are rolled up. |

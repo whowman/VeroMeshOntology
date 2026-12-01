@@ -827,6 +827,68 @@ SHEETS: tuple[Sheet, ...] = (
         help="Applications and platforms.",
     ),
     Sheet(
+        "System instances",
+        VMO.SystemInstance,
+        (
+            _id(),
+            _name("system instance"),
+            Col(
+                "Instance of",
+                "ref",
+                VMO.instanceOf,
+                ("Systems",),
+                required=True,
+                help="ID of the system this is an instance of, e.g. the ERP for its production instance.",
+            ),
+            Col(
+                "Environment",
+                "str_enum",
+                VMO.environment,
+                values=("production", "disaster-recovery", "test", "development", "training", "other"),
+                help="What the instance is for.",
+            ),
+            Col(
+                "CMDB ID",
+                "text",
+                VMO.cmdbId,
+                help="The instance's ID in your CMDB, so the two records can be matched.",
+            ),
+            Col(
+                "Technical owner",
+                "ref",
+                VMO.technicalOwner,
+                ("Roles",),
+                help="ID of the role accountable for running this instance, if not the system's technical owner.",
+            ),
+            Col(
+                "Criticality",
+                "str_enum",
+                VMO.criticality,
+                values=("low", "medium", "high", "critical"),
+                help="How much the business depends on this instance (a test instance usually less than "
+                "production).",
+            ),
+            Col(
+                "Lifecycle",
+                "str_enum",
+                VMO.lifecycleStatus,
+                values=("planned", "active", "retiring", "retired"),
+                help="Where the instance is in its life.",
+            ),
+            Col(
+                "Catalog platforms",
+                "text",
+                VMO.catalogPlatform,
+                multi=True,
+                help="Where the catalog (DataHub) finds this instance's datasets, usually a platform and instance "
+                "(oracle/fusion_prod). Its datasets count as the system's when flows are rolled up. Separate several "
+                "with ';'.",
+            ),
+        ),
+        help="Instances of a system (production, test, disaster recovery), each with its own owner and catalog "
+        "platforms. Flows between systems stay at the system level.",
+    ),
+    Sheet(
         "Data elements",
         VMO.DataElement,
         (

@@ -19,6 +19,8 @@ def test_the_shipped_domains(ctx):
         "authority-in-force",
         "ai-approval",
         "systems",
+        "declared-flows",
+        "catalog-placement",
         "capabilities",
         "objectives",
         "data-meaning",

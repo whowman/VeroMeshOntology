@@ -1,6 +1,6 @@
 # Example workbooks
 
-- `veromesh-model-workbook-example.xlsx`: the worked example, supplier invoice approval (17 sheets, 29 rows). It loads with no errors, violations or warnings.
+- `veromesh-model-workbook-example.xlsx`: the worked example, supplier invoice approval (18 sheets, 31 rows). It loads with no errors, violations or warnings.
 - `veromesh-model-workbook-blank.xlsx`: the empty template.
 
 Both are what `veromesh-connect spreadsheet template` writes, and CI checks that they still are
