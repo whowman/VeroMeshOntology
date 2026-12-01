@@ -79,11 +79,39 @@ The ontology tool runs on its own node pool (`veromesh`), so it can be turned of
 
 - **Off** scales the pool to zero nodes. VeroMesh, Fuseki and DataHub stop. Their data stays on its disks, and so does the decision log on the PostgreSQL server. Turning it back on brings everything back as it was.
 - **Cost:** off, about $8 a month (the disks that keep its data). On, about $0.27 an hour; running it 40 hours a month comes to roughly $20 with the disks. Azure bills the nodes by the hour.
-- **Off every night:** the workflow also turns the tool off at about 11 PM Eastern (04:07 UTC, so about midnight during daylight saving time), and again at 06:37 UTC in case GitHub started the first run late or not at all, so a day of testing never runs on overnight. Turn it on again when you need it. To change the time, edit the `cron` lines in `.github/workflows/ontology-power.yml`. GitHub starts scheduled runs late when it is busy (we have seen hours), and it pauses schedules in a repository with no activity for 60 days (Actions shows a button to turn it back on).
+- **Off every night:** the workflow also turns the tool off at about 11 PM Eastern (04:07 UTC, so about midnight during daylight saving time), and again at 06:37 UTC in case GitHub started the first run late or not at all, so a day of testing never runs on overnight. Turn it on again when you need it. To change the time, edit the `cron` lines in `.github/workflows/ontology-power.yml`. GitHub starts scheduled runs late when it is busy (we have seen thirteen hours), so a scheduled run that starts outside the night, 10 PM to 7 AM Eastern, changes nothing and says so in its summary; by hand, `off` works at any time. GitHub also pauses schedules in a repository with no activity for 60 days (Actions shows a button to turn it back on).
 - **No approval needed:** the on/off workflow runs from `main` with its own identity, `id-github-ontology-power`. That identity may scale this one node pool and nothing else: not the assessment's nodes, and not deploys. Because the pool sits in our own virtual network, scaling it also needs the right to join that pool's subnet, so the identity has Network Contributor on that one subnet. An install made before that was added fails at turning off with `LinkedAuthorizationFailed`; fix it with `./deploy/azure/setup.sh power-identity`.
 - **A deploy** needs the tool on: the deploy workflow stops with a message if it is off.
 - **Never stop the whole cluster** (`az aks stop`): that would take the assessment's live site down too.
 - Every part of the ontology tool, DataHub's one-off set-up jobs included, is pinned to the `veromesh` pool (`nodeSelector: workload: veromesh`). None of it runs on the assessment's nodes, and all of it stops when the pool is off.
+
+## Running scripts against dev from Cloud Shell
+
+Scripts such as `scripts/demo-check.py` and `scripts/copilot-test-setup.py` call VeroMesh's API with your sign-in. From Cloud Shell they go to VeroMesh through a tunnel to the cluster, not through `https://dev-ontology.veromesh.ai`: Cloudflare's Bot Fight Mode answers scripted calls with a browser check (`403`, "Just a moment...", `cf-mitigated: challenge`), even with a token, and on Cloudflare's free plan no rule can exempt them. The tunnel needs the tool on.
+
+```bash
+cd ~/VeroMeshOntology && git pull --ff-only          # a new Cloud Shell starts in your home folder
+az logout                                             # Cloud Shell signs az in as its own identity,
+az login --use-device-code \
+  --scope "api://6a85ba9a-b165-4ea8-875c-136db8c7dbc6/access_as_user"   # which cannot get a VeroMesh token
+az aks get-credentials -g VeroMeshAI -n aks-veromesh --overwrite-existing
+kubectl -n veromesh-dev port-forward svc/veromesh-api 8700:8700 >/tmp/pf.log 2>&1 &
+sleep 3; cat /tmp/pf.log                              # Forwarding from 127.0.0.1:8700
+python3 scripts/demo-check.py --url http://localhost:8700 --my-email <your sign-in>
+```
+
+`demo-check.py` checks the install answers and runs a build with the Lineage and Governance pages, loads the worked example as source `demo` (you as Dana, the AP manager, its facts attested as you), and walks through what to demo: the governance settings, the decision check at 800, 7,500 and 5,000,000 USD (allow, consult, refuse), the flows between systems with one finding (the payment gateway declares a flow back to the ERP that lineage does not show), and the lineage roll-up. Each step ends PASS or FAIL. All seven passed on dev on 30 November.
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| `Audience api://6a85... is not a supported MSI token audience` | `az` is signed in as Cloud Shell's own identity, again in each new Cloud Shell session | The `az logout` and `az login --use-device-code` lines above; press Enter at the subscription prompt |
+| `403` with "Just a moment..." | The script went through Cloudflare | Use the tunnel, `--url http://localhost:8700` |
+| `unable to forward port because pod is not running. Current status=Pending` | The tool is off | Actions > Ontology on/off > `on`, then start the tunnel again |
+| The tunnel exits at once | The wrong port: the service listens on 8700 | `port-forward svc/veromesh-api 8700:8700` |
+| `can't open file .../scripts/demo-check.py` | Cloud Shell started in your home folder | `cd ~/VeroMeshOntology` |
+| `Connection refused` | The tunnel stopped (Cloud Shell closes it with the session) | Start the tunnel again |
+
+**Microsoft's servers meet the same browser check.** Copilot Studio calls `/mcp`, and Teams posts the Approve and Reject buttons to `/api/v1/teams/messages`, from Microsoft's servers through Cloudflare, so Bot Fight Mode is likely to stop them too, and a tunnel cannot help there. Before the Copilot Studio test (#19), choose one: Cloudflare Pro, whose Super Bot Fight Mode a rule can exempt; a second host name for these calls that does not go through Cloudflare; or Bot Fight Mode off. The exempting rule, for Pro or with Bot Fight Mode off: Security > WAF > Custom rules, expression `(http.host eq "dev-ontology.veromesh.ai" and starts_with(http.request.headers["authorization"][0], "Bearer "))`, action Skip (the remaining custom rules, Super Bot Fight Mode, and Security Level and Browser Integrity Check where offered; not the managed rules), first in the list. VeroMesh still checks every token itself. Test it from Cloud Shell: `curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer test" https://dev-ontology.veromesh.ai/health` prints 200, not 403.
 
 ## What is still done by hand
 
@@ -98,11 +126,12 @@ These steps are outside what `setup.sh` and the workflows can do, or need a pers
 | Approve each deploy | Rich | Every deploy | Actions > Deploy to Azure (dev) waits for the `azure-dev` environment's reviewer |
 | Give the on/off identity its subnet right | Rich | Once, on installs made before 27 November | `./deploy/azure/setup.sh power-identity` (PR #111) |
 | Teams for notices (optional) | Rich, a Teams administrator, Scott | When notices should go to Teams | `./deploy/azure/setup.sh teams` (asks before creating; free tier; keeps the secret and tells the deploy workflow), deploy again, then upload the app, a setup policy, and a Cloudflare rule that lets `POST /api/v1/teams/messages` through without a challenge ([deploy/teams/README.md](../teams/README.md)) |
+| Let Microsoft's servers past Cloudflare's browser check | Rich, Scott | Before the Copilot Studio test (#19), and if Teams buttons stop working | Cloudflare Pro and the exempting rule, a host name outside Cloudflare, or Bot Fight Mode off: see [Running scripts against dev from Cloud Shell](#running-scripts-against-dev-from-cloud-shell) |
 | Mail for notices | Rich | When notices should go by email | Administration > Usage: the mail adapter (SMTP, sendmail or Microsoft 365); Administration > Notices: the channel |
 
 ## Problems met on the first install
 
-Each problem below stopped the first install on 25 November and was then fixed in the scripts or values, so a new install does not meet it: the rebuild on 26 November ran with none of these steps. The last column is only for an install that is still in the broken state.
+Each problem below stopped the first install on 25 November (the last rows: later days) and was then fixed in the scripts or values, so a new install does not meet it: the rebuild on 26 November ran with none of these steps. The last column is only for an install that is still in the broken state.
 
 | What you saw | Why | Fixed in | On an install already in that state |
 | --- | --- | --- | --- |
@@ -118,6 +147,9 @@ Each problem below stopped the first install on 25 November and was then fixed i
 | Actions > Ontology on/off did nothing for `on` or `off` | YAML read the unquoted choices as true and false | #101 | Nothing: run it again |
 | The nightly off failed: `LinkedAuthorizationFailed` on `subnets/join/action` | Scaling a pool in our own virtual network needs the right to join its subnet | #111 | `./deploy/azure/setup.sh power-identity` |
 | The nightly off started nine hours late, or not at all | GitHub delays scheduled runs at busy times, worst on the hour | #111: 04:07 UTC, and again at 06:37 UTC | Nothing |
+| The nightly off turned the tool off at 2:41 PM (30 November) | GitHub started the 06:37 UTC run thirteen hours late | #131: a scheduled off outside 10 PM to 7 AM Eastern changes nothing | Turn it on |
+| A deploy failed: the node pool has no nodes (30 November) | The tool was off | The workflow says so | Turn it on, then deploy |
+| Scripts got `403`, "Just a moment..." (30 November) | Cloudflare's Bot Fight Mode | [The tunnel](#running-scripts-against-dev-from-cloud-shell) | |
 
 ## Notes
 

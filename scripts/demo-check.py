@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Check a VeroMesh install is ready for a demo, and walk through what to show.
 
-    python3 scripts/demo-check.py --url https://dev-ontology.veromesh.ai --my-email <your sign-in>
+    python3 scripts/demo-check.py --url http://localhost:8700 --my-email <your sign-in>
 
-Run it from Cloud Shell after `./deploy/azure/setup.sh all` (once), like the Copilot Studio
-test's setup script. It:
+On the Azure dev install, run it from Cloud Shell through a tunnel to the cluster: Cloudflare
+answers scripts on dev-ontology.veromesh.ai with a browser check. The sign-in and the tunnel
+are in deploy/azure/README.md, "Running scripts against dev from Cloud Shell". It:
 
 1. checks the install answers and runs this build (the Lineage and Governance pages);
 2. loads the procure-to-pay worked example as source "demo", with you as Dana, the AP
@@ -59,9 +60,13 @@ def token(api_client_id: str) -> str:
         text=True,
     )
     if out.returncode != 0:
-        sys.exit(
-            "Could not get a token from az (run az login, and setup.sh all once):\n" + out.stderr.strip()
-        )
+        hint = ""
+        if "MSI token audience" in out.stderr:
+            hint = (
+                "\nCloud Shell signed az in as its own identity. Sign in as yourself:\n  az logout\n"
+                f'  az login --use-device-code --scope "api://{api_client_id}/access_as_user"'
+            )
+        sys.exit("Could not get a token from az:\n" + out.stderr.strip() + hint)
     return out.stdout.strip()
 
 
@@ -86,7 +91,13 @@ class Api:
                     return text.decode(errors="replace")
                 return json.loads(text) if text else None
         except urllib.error.HTTPError as e:
-            raise Failed(f"{method} {path}: {e.code} {e.read().decode(errors='replace')[:300]}") from e
+            text = e.read().decode(errors="replace")
+            if e.code == 403 and "Just a moment" in text:
+                raise Failed(
+                    f"{method} {path}: Cloudflare's browser check stopped the call: use the tunnel"
+                    " (deploy/azure/README.md, 'Running scripts against dev from Cloud Shell')"
+                ) from e
+            raise Failed(f"{method} {path}: {e.code} {text[:300]}") from e
         except urllib.error.URLError as e:
             raise Failed(f"{method} {path}: {e.reason}") from e
 

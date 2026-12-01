@@ -10,8 +10,11 @@ on:
   # Every night at about 11 PM Eastern (04:07 UTC; about midnight during daylight saving
   # time), turn it off, so a day of testing never runs on overnight. GitHub starts scheduled
   # runs late when it is busy, worst on the hour, so the minute is off the hour and a second
-  # run follows; off when already off changes nothing. To change the time, edit the cron
-  # lines (UTC; https://crontab.guru).
+  # run follows; off when already off changes nothing. A scheduled run that starts outside
+  # the night (10 PM to 7 AM Eastern) changes nothing either: on 30 November GitHub started
+  # the 06:37 run thirteen hours late, at 2:41 PM, and it turned the tool off mid-afternoon.
+  # Run by hand, off works at any time. To change the times, edit the cron lines (UTC;
+  # https://crontab.guru) and NIGHT below (hours, Eastern).
   schedule:
     - cron: "7 4 * * *"
     - cron: "37 6 * * *"
@@ -44,7 +47,21 @@ jobs:
       COUNT: ${{ vars.NODE_COUNT }}
       NAMESPACE: ${{ vars.NAMESPACE }}
     steps:
+      - name: Is it night? (scheduled runs only)
+        if: github.event_name == 'schedule'
+        env:
+          NIGHT: "22 23 00 01 02 03 04 05 06"   # hours in America/New_York when the nightly off may act
+        run: |
+          hour=$(TZ=America/New_York date +%H)
+          case " $NIGHT " in
+            *" $hour "*) echo "It is $(TZ=America/New_York date '+%H:%M %Z'): turning the tool off." ;;
+            *)
+              echo "LATE=1" >> "$GITHUB_ENV"
+              echo "The nightly off started late, at $(TZ=America/New_York date '+%H:%M %Z'), outside the night (10 PM to 7 AM Eastern), so it changed nothing. Turn the tool off by hand (action off) if you meant to." >> "$GITHUB_STEP_SUMMARY" ;;
+          esac
+
       - name: Sign in to Azure
+        if: env.LATE != '1'
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
@@ -52,6 +69,7 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: ${{ inputs.action || 'off (nightly)' }}
+        if: env.LATE != '1'
         run: |
           now=$(az aks nodepool show -g "$RG" --cluster-name "$AKS" -n "$POOL" --query count -o tsv)
           case "${{ inputs.action || 'off' }}" in
