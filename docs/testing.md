@@ -111,6 +111,26 @@ With `diagnose` set (seconds), the job also profiles 300 checks, prints the stac
 
 Two tests keep the fast paths honest: `test_validation.py` checks that validating only the affected nodes finds what pyshacl with RDFS inference finds on the whole model, and `test_incremental.py` runs the same changes through the incremental and the full path and compares every report, stored graph and claim. The service suite also passes with `VEROMESH_VALIDATION=full` and with `VEROMESH_INCREMENTAL=off`.
 
+### The lineage roll-up (Gate 2)
+
+`tests/perf/lineage_bench.py` is the systems-tracing load test: Gate 2 asks for the roll-up load-tested at 100,000+ datasets. It builds a catalog (300 systems, a third of them placed by their production and test instances; datasets with lineage, 90% inside their system and 10% from up to six systems feeding it; 3% on a platform no system claims), serves it as DataHub's OpenAPI v3 does, in pages of 500, and times the service's own reader, the roll-up and the whole run (read, roll up, write the flows), again with nothing changed and after 1% of the lineage changed; the flows and their mismatches, the findings and the matching overview, cold; loading the systems from a CMDB and matching all 300 again from an EA tool under its own IDs; and that 10,000 change reports in a burst cause one roll-up. Budgets are in `tests/perf/targets.json` (`lineage`, proposed 1 December 2026: the whole run within 5 minutes at 100,000 datasets and 15 at 250,000).
+
+In memory, on the cloud workspace (4 CPU), 1 December 2026:
+
+| | 100,000 datasets | 250,000 |
+| --- | ---: | ---: |
+| Read every dataset (VeroMesh's side) | 0.9 s (111,000 a second) | 2.4 s |
+| The roll-up alone | 0.35 s | 1.1 s |
+| The whole run: read, roll up, write | 3.9 s | 5.7 s |
+| Again, after 1% of the lineage changed | 3.5 s | 6.6 s |
+| Flows and mismatches, cold | 0.05 s | 0.08 s |
+| Findings, cold | 0.26 s | 0.42 s |
+| 300 systems matched from the EA tool | 2.0 s | 1.9 s |
+| Roll-ups after 10,000 reports | 1 | 1 |
+| Peak memory | 266 MB | 503 MB |
+
+The `perf` suite runs it at 2,000 datasets with `--check`, and `perf-fuseki` at 20,000 on a real Fuseki. On Azure, Actions > Capacity on Azure with mode `lineage` (deploy/azure-capacity/README.md) runs it on a reference machine against Fuseki and PostgreSQL, after loading an organization; that run is the Gate 2 figure. DataHub's own speed at serving 100,000 datasets is not in it: that is measured against the dev install's DataHub.
+
 ### Replication under load
 
 Gate 0's load test: the knowledge graph replicated through Kafka (one Fuseki writer, two read replicas, configured like the Helm chart; `tests/perf/replicated_fuseki.sh`), measured by `tests/perf/replication.py` after a bench load. Set the capacity workflows' `fuseki` input to `replicated`. Figures are in `tests/perf/targets.json` (`replication_ci_small`, `azure_xl_replicated`).

@@ -45,7 +45,7 @@ def _unique(field: str, value: str, d: int) -> str:
     if field == "email":
         user, _, host = value.partition("@")
         return f"{user}+d{d}@{host}"
-    if field == "employeeId":
+    if field in ("employeeId", "cmdbId"):
         return f"{value}-D{d}"
     if field == "signInClientId":
         return str(uuid.uuid5(NAMESPACE, f"{value}/{d}"))
@@ -70,6 +70,8 @@ def domain_items(template: list[dict], d: int) -> list[dict]:
         for k, v in it["entity"].items():
             if k == "id":
                 ent[k] = f"{v}-d{d}"
+            elif k == "catalogPlatforms":  # each domain's systems are on their own platforms
+                ent[k] = [f"{x}_d{d}" for x in (v if isinstance(v, list) else [v])]
             elif isinstance(v, list):
                 ent[k] = [ref(x) for x in v]
             elif isinstance(v, str):

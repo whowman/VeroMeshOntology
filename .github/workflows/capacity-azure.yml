@@ -19,13 +19,16 @@ on:
         options: [Standard_D4s_v6, Standard_D8s_v6, Standard_E8s_v6, Standard_E16s_v6, Standard_D4ds_v6]
         default: Standard_D4s_v6
       mode:
-        description: "bench: time each size; grow: load until the machine runs out"
+        description: "bench: time each size; grow: load until the machine runs out; lineage: the roll-up of DataHub's lineage to system flows (Gate 2)"
         type: choice
-        options: [bench, grow]
+        options: [bench, grow, lineage]
         default: bench
       sizes:
-        description: "bench: sizes in order (medium = 20,000 people, large = 100,000, xl = 500,000)"
+        description: "bench: sizes in order (medium = 20,000 people, large = 100,000, xl = 500,000); lineage: the organization loaded first (none, small, medium, large)"
         default: "medium large"
+      datasets:
+        description: "lineage: catalog sizes in datasets, comma-separated"
+        default: "100000,250000"
       throughput:
         description: "bench: concurrencies for checks per second"
         default: "1,4,16"
@@ -87,6 +90,7 @@ jobs:
         env:
           MODE: ${{ inputs.mode }}
           SIZES: ${{ inputs.sizes }}
+          DATASETS: ${{ inputs.datasets }}
           HOURS: ${{ inputs.hours }}
           STORAGE: ${{ inputs.storage }}
         run: |
@@ -97,8 +101,12 @@ jobs:
           case "$HOURS" in ''|*[!0-9]*) echo "::error::hours must be a whole number"; exit 1 ;; esac
           [ "$HOURS" -ge 1 ] && [ "$HOURS" -le 6 ] || { echo "::error::hours must be 1 to 6"; exit 1; }
           for s in $SIZES; do
-            case "$s" in smoke|small|medium|large|xl) ;; *) echo "::error::unknown size $s"; exit 1 ;; esac
+            case "$s" in smoke|small|medium|large|xl) ;; none) [ "$MODE" = lineage ] || { echo "::error::none is for lineage"; exit 1; } ;; *) echo "::error::unknown size $s"; exit 1 ;; esac
           done
+          if [ "$MODE" = lineage ]; then
+            case "$DATASETS" in ''|*[!0-9,]*) echo "::error::datasets: whole numbers separated by commas"; exit 1 ;; esac
+            printf ' %s ' "$SIZES" | grep -q ' xl ' && { echo "::error::lineage loads at most the large organization"; exit 1; }
+          fi
           # 500,000 people need the memory of the E family (the service and Fuseki together
           # hold about 30 GB at that size, by extrapolation from 2.6 GB + Fuseki at 100,000).
           if [ "$MODE" = bench ] && printf ' %s ' "$SIZES" | grep -q ' xl ' && case "$SIZE" in Standard_E*) false ;; *) true ;; esac; then
@@ -166,10 +174,11 @@ jobs:
           STORAGE: ${{ inputs.storage }}
           COPIES: ${{ inputs.copies }}
           FUSEKI: ${{ inputs.fuseki }}
+          DATASETS: ${{ inputs.datasets }}
         run: |
           # The script that runs on the machine, with this run's settings in front.
           {
-            printf 'REF=%q\nMODE=%q\nSIZES=%q\nTHROUGHPUT=%q\nHEAP=%q\nSTORAGE=%q\nCOPIES=%q\nFUSEKI=%q\n' "$GITHUB_SHA" "$MODE" "$SIZES" "$THROUGHPUT" "$HEAP" "$STORAGE" "$COPIES" "$FUSEKI"
+            printf 'REF=%q\nMODE=%q\nSIZES=%q\nTHROUGHPUT=%q\nHEAP=%q\nSTORAGE=%q\nCOPIES=%q\nFUSEKI=%q\nDATASETS=%q\n' "$GITHUB_SHA" "$MODE" "$SIZES" "$THROUGHPUT" "$HEAP" "$STORAGE" "$COPIES" "$FUSEKI" "$DATASETS"
             cat deploy/azure-capacity/vm-run.sh
           } > run.sh
           az vm run-command create -g "$RG" --vm-name "$VM" --name capacity --location "$LOCATION" \

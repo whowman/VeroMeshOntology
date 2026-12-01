@@ -187,7 +187,8 @@ SUITES: list[Suite] = [
         tier="integration",
         needs=frozenset({"fuseki", "postgres"}),
         description="Performance on a real Fuseki: the small synthetic organization (about 2,000 people), timings only;"
-        " and two copies of the service on one Fuseki and PostgreSQL log, following each other's edits",
+        " two copies of the service on one Fuseki and PostgreSQL log, following each other's edits;"
+        " and the lineage roll-up at 20,000 datasets",
         covers=("tests/perf",),
         steps=(
             "PYTHONPATH=service/src python tests/perf/bench.py --size small --store fuseki:{fuseki} --clear"
@@ -195,6 +196,8 @@ SUITES: list[Suite] = [
             "PYTHONPATH=service/src python tests/perf/bench.py --size smoke --store fuseki:{fuseki} --clear"
             " --log {postgres} --copies 2 --throughput 4 --seconds 2 --edits-every 0.5"
             " --out {results}/perf-fuseki-two-copies.json",
+            "PYTHONPATH=service/src python tests/perf/lineage_bench.py --datasets 20000 --systems 100 --org smoke"
+            " --store fuseki:{fuseki} --clear --out {results}/perf-fuseki-lineage.json",
         ),
     ),
     Suite(
@@ -278,10 +281,13 @@ SUITES: list[Suite] = [
         name="perf",
         component="service",
         tier="quick",
-        description="Performance smoke: a synthetic organization (2 domains, about 200 people), timings within budget (tests/perf/targets.json)",
+        description="Performance smoke: a synthetic organization (2 domains, about 200 people), and the lineage"
+        " roll-up at 2,000 datasets, timings within budget (tests/perf/targets.json)",
         steps=(
             "PYTHONPATH=service/src python tests/perf/bench.py --size smoke --check"
             " --out {results}/perf-smoke.json",
+            "PYTHONPATH=service/src python tests/perf/lineage_bench.py --datasets 2000 --systems 40 --check"
+            " --out {results}/perf-lineage-smoke.json",
         ),
         covers=("tests/perf",),
     ),
