@@ -556,6 +556,14 @@ def _load_items(store: RDFStore, cs: str) -> list[Item]:
     ]
 
 
+def _matched_items(store: RDFStore, cs: str, meta: dict) -> tuple[list[Item], list[dict]]:
+    """The changeset's items with systems and system instances the model already holds
+    under another ID given that ID (entity matching, matching.py), and the new matches."""
+    from . import matching
+
+    return matching.canonicalize(store, meta["source"], _load_items(store, cs))
+
+
 @_bookkeeping
 def discard(store: RDFStore, cs: str) -> dict:
     meta = _require_open(store, cs)
@@ -822,7 +830,7 @@ def _touched(upserts: list[Item], current: Graph, target: Graph, base: str) -> s
 def validate(store: RDFStore, cs: str, *, base: str, ontology_dir: str) -> dict:
     domains.activate(store)
     meta = _require_open(store, cs)
-    items = _load_items(store, cs)
+    items, matched = _matched_items(store, cs, meta)
     with incremental._LOCK:
         fast = _fast_plan(store, meta, items, base, ontology_dir)
         if fast is not None:
@@ -832,6 +840,8 @@ def validate(store: RDFStore, cs: str, *, base: str, ontology_dir: str) -> dict:
             report = _plan(store, meta, items, base, ontology_dir).report
     if not report["valid"]:
         report = _as_ended(store, cs, meta, report, base) or report  # what commit will do
+    if matched:
+        report = {**report, "matched": matched}
     _set_status(store, cs, "valid" if report["valid"] else "invalid", report)
     return report
 
@@ -914,7 +924,7 @@ def _dropped(store: RDFStore, cs: str, meta: dict, report: dict, base: str) -> d
     errors = report.get("errors") or []
     if not errors or meta["source"] == P.ENDED_SOURCE:
         return {}
-    items = _load_items(store, cs)
+    items, _ = _matched_items(store, cs, meta)
     upserted = {(it.type, it.id): it for it in items if it.op != "delete"}
     deleted = {(it.type, it.id) for it in items if it.op == "delete"}
 
@@ -994,7 +1004,20 @@ def _commit_locked(store: RDFStore, cs: str, meta: dict, *, base: str, ontology_
             f"(now at version {current}, changeset started from {meta['baseVersion']}). "
             "Nothing was written; re-run the load against the current state."
         )
-    items = _load_items(store, cs)
+    items, matched = _matched_items(store, cs, meta)
+    report = _commit_items(store, cs, meta, items, base=base, ontology_dir=ontology_dir)
+    if matched:
+        from . import matching
+
+        matching.register(store, matched, by=f"matching (changeset {cs})")
+        report = {**report, "matched": matched}
+        _set_status(store, cs, "committed", report)
+    return report
+
+
+def _commit_items(
+    store: RDFStore, cs: str, meta: dict, items: list[Item], *, base: str, ontology_dir: str
+) -> dict:
     with incremental._LOCK:
         fast = _fast_plan(store, meta, items, base, ontology_dir)
         if fast is not None:

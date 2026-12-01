@@ -105,9 +105,41 @@ DEFAULTS: dict[str, dict] = {
     "systems": {
         "question": "Which systems exist, who owns them, where are they in their life?",
         "authoritative": ["cmdb"],
-        "evidence": ["catalog", "spreadsheet"],
+        # The enterprise architecture tool (LeanIX, ServiceNow EA) knows the applications too,
+        # as evidence (Phase 2, 1 December 2026).
+        "evidence": ["ea", "catalog", "spreadsheet"],
         "fields": {
-            "systems": ["name", "cmdbId", "businessOwner", "technicalOwner", "criticality", "lifecycle"]
+            "systems": ["name", "cmdbId", "businessOwner", "technicalOwner", "criticality", "lifecycle"],
+            "system-instances": [
+                "name",
+                "instanceOf",
+                "environment",
+                "cmdbId",
+                "technicalOwner",
+                "criticality",
+                "lifecycle",
+            ],
+        },
+    },
+    "declared-flows": {
+        "question": "Which systems are declared to send data to which?",
+        # Phase 2, 1 December 2026: the CMDB's relationships decide; an EA tool's interfaces or
+        # an owner's workbook add flows, combined, so a flow declared anywhere is compared with
+        # what lineage shows.
+        "authoritative": ["cmdb"],
+        "evidence": ["ea", "spreadsheet"],
+        "union": {"systems": ["sendsDataToSystems"]},
+        "fields": {"systems": ["sendsDataToSystems"]},
+    },
+    "catalog-placement": {
+        "question": "Where does the catalog find each system's data, and what does its lineage show?",
+        # Phase 2, 1 December 2026: what the catalog observes (the lineage roll-up) decides
+        # the observed flows; catalog platforms are usually set by an owner or steward.
+        "authoritative": ["catalog"],
+        "evidence": ["spreadsheet", "cmdb", "ea"],
+        "fields": {
+            "systems": ["catalogPlatforms", "lineageFlowsToSystems"],
+            "system-instances": ["catalogPlatforms"],
         },
     },
     "capabilities": {

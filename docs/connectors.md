@@ -64,6 +64,10 @@ Each run has a content key (connector, source, mode and the exact items) and an 
 
 `veromesh-connect runs` lists recent changesets (who, what, status); `veromesh-connect cleanup --older-than-hours 24` discards changesets that crashed runs left open.
 
+### Systems several connectors know
+
+The CMDB, HaloITSM, the EA connectors and a workbook may each write the same system under their own ID. VeroMesh matches each system (or system instance) a run writes that it does not hold to one another source holds, by an alias, the CMDB ID or the name compared normalized, and the run's report lists the matches. Systems that may be the same but did not match wait for a steward (`GET /api/v1/matching`). How it works: [meta-model.md](meta-model.md), "One system, however each source names it".
+
 ## Mapping files
 
 For a source with its own vocabulary, a YAML mapping file tells the `DeclarativeMapper` how to build entities. One source row can produce several entities. `{Column}` inserts a source column; `values` translates vocabularies; `optional: true` skips a rule when its ID comes out empty.

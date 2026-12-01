@@ -480,6 +480,33 @@ vms:SystemShape
             SELECT $this WHERE { $this vmo:sendsDataTo $this }
         """ ] .
 
+vms:SystemInstanceShape
+    a sh:NodeShape ;
+    sh:targetClass vmo:SystemInstance ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:message "A system instance needs a name." ] ;
+    sh:property [ sh:path vmo:instanceOf ; sh:class vmo:System ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "A system instance is an instance of one system." ] ;
+    sh:property [ sh:path vmo:environment ; sh:maxCount 1 ;
+                  sh:in ( "production" "disaster-recovery" "test" "development" "training" "other" ) ] ;
+    sh:property [ sh:path vmo:technicalOwner ; sh:class vmo:Role ; sh:maxCount 1 ] ;
+    sh:property [ sh:path vmo:cmdbId ; sh:maxCount 1 ] ;
+    sh:property [ sh:path vmo:criticality ; sh:maxCount 1 ; sh:in ( "low" "medium" "high" "critical" ) ] ;
+    sh:property [ sh:path vmo:lifecycleStatus ; sh:maxCount 1 ; sh:in ( "planned" "active" "retiring" "retired" ) ] ;
+    sh:property [ sh:path vmo:catalogPlatform ; sh:datatype xsd:string ] ;
+    sh:sparql [
+        sh:severity sh:Warning ;
+        sh:message "Catalog platform {?p} is claimed by another system as well ({?other}): the lineage roll-up places neither's datasets until one gives it up." ;
+        sh:prefixes <https://veromesh.ai/ontology/org/shapes> ;
+        sh:select """
+            SELECT $this ?p ?other WHERE {
+              $this vmo:catalogPlatform ?p ; vmo:instanceOf ?sys .
+              ?o vmo:catalogPlatform ?p .
+              OPTIONAL { ?o vmo:instanceOf ?osys }
+              BIND (COALESCE(?osys, ?o) AS ?other)
+              FILTER (?o != $this && ?other != ?sys)
+            }
+        """ ] .
+
 vms:ColumnBindingShape
     a sh:NodeShape ;
     sh:targetClass vmo:ColumnBinding ;

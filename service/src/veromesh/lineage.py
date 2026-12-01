@@ -99,23 +99,37 @@ def _aspect(entity: dict | None, name: str) -> dict:
     return a.get("value", a) if isinstance(a, dict) else {}
 
 
-def rollup(datasets: Iterable[dict], systems: list[dict]) -> dict:
-    """The flows between systems that the datasets' lineage shows, and what was counted."""
+def platform_claims(systems: list[dict], instances: Iterable[dict] = ()) -> tuple[dict, list[str]]:
+    """(platform, instance or None) -> the system whose datasets are there, and the problems.
+    A system instance's platforms are its system's; two different systems claiming one platform
+    is a problem, and its datasets are placed on neither ("")."""
     claims: dict[tuple[str, str | None], str] = {}
     problems: list[str] = []
-    for s in sorted(systems, key=lambda s: s["id"]):
-        raw = s.get("catalogPlatforms") or []
-        for v in raw if isinstance(raw, list) else [raw]:
+    owners = [(s["id"], s["id"], s.get("catalogPlatforms")) for s in systems]
+    owners += [
+        (i["instanceOf"], f"{i['instanceOf']} (instance {i['id']})", i.get("catalogPlatforms"))
+        for i in instances
+        if i.get("instanceOf")
+    ]
+    for sid, label, raw in sorted(owners, key=lambda o: o[1]):
+        for v in raw if isinstance(raw, list) else [raw] if raw else []:
             key = platform_key(v)
             if key is None:
                 continue
-            if key in claims and claims[key] != s["id"]:
+            if key in claims and claims[key] != sid:
                 problems.append(
-                    f"systems {claims[key] or '(several)'} and {s['id']} both claim catalog platform {v}"
+                    f"systems {claims[key] or '(several)'} and {label} both claim catalog platform {v}"
                 )
                 claims[key] = ""
             else:
-                claims.setdefault(key, s["id"])
+                claims.setdefault(key, sid)
+    return claims, problems
+
+
+def rollup(datasets: Iterable[dict], systems: list[dict], instances: Iterable[dict] = ()) -> dict:
+    """The flows between systems that the datasets' lineage shows, and what was counted.
+    Datasets on a system instance's catalog platforms count as its system's."""
+    claims, problems = platform_claims(systems, instances)
 
     def place(urn: str, entity: dict | None = None) -> str | None:
         m = DATASET_URN.match(urn)
@@ -233,8 +247,9 @@ class Lineage:
         with self._lock:  # one roll-up at a time in this copy of the service
             started = datetime.now(UTC).isoformat(timespec="seconds")
             systems = changesets.list_entities(self.store, "systems", self.base)
+            instances = changesets.list_entities(self.store, "system-instances", self.base)
             try:
-                out = rollup(self.datasets(), systems)
+                out = rollup(self.datasets(), systems, instances)
             except Exception as e:
                 self._keep({"reason": reason, "at": started, "written": False, "error": str(e)})
                 raise

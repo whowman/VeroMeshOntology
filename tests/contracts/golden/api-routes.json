@@ -293,6 +293,12 @@
       "200"
     ]
   },
+  "GET /api/v1/matching": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
   "GET /api/v1/me": {
     "params": [],
     "status": [
@@ -771,6 +777,16 @@
     "params": [],
     "status": [
       "200"
+    ]
+  },
+  "POST /api/v1/matching/decisions": {
+    "body": {
+      "application/json": "object"
+    },
+    "params": [],
+    "status": [
+      "200",
+      "422"
     ]
   },
   "POST /api/v1/meetings": {

@@ -219,6 +219,16 @@ ex:Erp
     vmo:regulatoryScope ex:Sox404 ;
     vmo:sendsDataTo ex:PaymentGateway .
 
+# The ERP's production instance: where the catalog finds its datasets.
+ex:ErpProduction
+    a vmo:SystemInstance ;
+    rdfs:label "ERP production" ;
+    vmo:instanceOf ex:Erp ;
+    vmo:environment "production" ;
+    vmo:cmdbId "CI-00017-PRD" ;
+    vmo:lifecycleStatus "active" ;
+    vmo:catalogPlatform "sap/erp_prod" .
+
 # Where payment runs are sent to the bank. The ERP declares the flow to it, and lineage shows it:
 # supplier invoices (in the ERP) feed supplier payments (in the ERP and the gateway).
 ex:PaymentGateway

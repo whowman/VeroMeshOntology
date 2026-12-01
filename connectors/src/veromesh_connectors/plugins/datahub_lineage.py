@@ -74,22 +74,30 @@ class DataHubLineageConnector(BatchConnector):
     name = "datahub-lineage"
     kind = "connector"
 
-    def __init__(self, client: DataHubClient, *, systems: list[dict] | None = None) -> None:
+    def __init__(
+        self, client: DataHubClient, *, systems: list[dict] | None = None, instances: list[dict] | None = None
+    ) -> None:
         super().__init__()
         self.client = client
         self.systems = {s["id"]: s for s in systems or [] if s.get("id")}
-        # (platform, instance or None) -> system ID; an instance is more specific than a platform
+        # (platform, instance or None) -> system ID; an instance is more specific than a platform.
+        # A system instance's platforms (its production or test environment) are its system's.
         self.claims: dict[tuple[str, str | None], str] = {}
-        for sid, s in sorted(self.systems.items()):
-            raw = s.get("catalogPlatforms") or []
-            for v in raw if isinstance(raw, list) else [raw]:
+        owners = [(sid, sid, s.get("catalogPlatforms")) for sid, s in self.systems.items()]
+        owners += [
+            (i["instanceOf"], f"{i['instanceOf']} (instance {i['id']})", i.get("catalogPlatforms"))
+            for i in instances or []
+            if i.get("instanceOf") in self.systems
+        ]
+        for sid, label, raw in sorted(owners, key=lambda o: o[1]):
+            for v in raw if isinstance(raw, list) else [raw] if raw else []:
                 key = _platform_key(str(v))
                 if key is None:
                     continue
                 if key in self.claims and self.claims[key] != sid:
                     self.problems.append(
-                        f"Systems {self.claims[key]} and {sid} both claim catalog platform {v}: datasets on it "
-                        "are placed on neither until one is removed"
+                        f"Systems {self.claims[key] or '(several)'} and {label} both claim catalog platform {v}: "
+                        "datasets on it are placed on neither until one is removed"
                     )
                     self.claims[key] = ""
                 else:

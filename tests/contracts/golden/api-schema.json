@@ -1310,6 +1310,112 @@
         "required": true
       },
       {
+        "help": "Display name of the system instance.",
+        "key": "name",
+        "kind": "label",
+        "label": "Name",
+        "multi": false,
+        "required": true
+      },
+      {
+        "help": "ID of the system this is an instance of, e.g. the ERP for its production instance.",
+        "key": "instanceOf",
+        "kind": "ref",
+        "label": "Instance of",
+        "multi": false,
+        "required": true,
+        "targets": [
+          "systems"
+        ]
+      },
+      {
+        "help": "What the instance is for.",
+        "key": "environment",
+        "kind": "str_enum",
+        "label": "Environment",
+        "multi": false,
+        "required": false,
+        "values": [
+          "production",
+          "disaster-recovery",
+          "test",
+          "development",
+          "training",
+          "other"
+        ]
+      },
+      {
+        "help": "The instance's ID in your CMDB, so the two records can be matched.",
+        "key": "cmdbId",
+        "kind": "text",
+        "label": "CMDB ID",
+        "multi": false,
+        "required": false
+      },
+      {
+        "help": "ID of the role accountable for running this instance, if not the system's technical owner.",
+        "key": "technicalOwner",
+        "kind": "ref",
+        "label": "Technical owner",
+        "multi": false,
+        "required": false,
+        "targets": [
+          "roles"
+        ]
+      },
+      {
+        "help": "How much the business depends on this instance (a test instance usually less than production).",
+        "key": "criticality",
+        "kind": "str_enum",
+        "label": "Criticality",
+        "multi": false,
+        "required": false,
+        "values": [
+          "low",
+          "medium",
+          "high",
+          "critical"
+        ]
+      },
+      {
+        "help": "Where the instance is in its life.",
+        "key": "lifecycle",
+        "kind": "str_enum",
+        "label": "Lifecycle",
+        "multi": false,
+        "required": false,
+        "values": [
+          "planned",
+          "active",
+          "retiring",
+          "retired"
+        ]
+      },
+      {
+        "help": "Where the catalog (DataHub) finds this instance's datasets, usually a platform and instance (oracle/fusion_prod). Its datasets count as the system's when flows are rolled up. Separate several with ';'.",
+        "key": "catalogPlatforms",
+        "kind": "text",
+        "label": "Catalog platforms",
+        "multi": true,
+        "required": false
+      }
+    ],
+    "help": "Instances of a system (production, test, disaster recovery), each with its own owner and catalog platforms. Flows between systems stay at the system level.",
+    "keyed": true,
+    "label": "System instances",
+    "type": "system-instances"
+  },
+  {
+    "fields": [
+      {
+        "help": "Short unique key, used to reference this row from other sheets. Letters, digits, '.', '_' or '-'.",
+        "key": "id",
+        "kind": "id",
+        "label": "ID",
+        "multi": false,
+        "required": true
+      },
+      {
         "help": "Display name of the data element.",
         "key": "name",
         "kind": "label",
