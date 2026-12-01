@@ -325,7 +325,7 @@
     }
   },
   "lineage": {
-    "_comment": "lineage_bench.py (Gate 2: the roll-up load-tested at 100,000+ datasets). Proposed 1 December 2026, before the first Azure run: the whole run within 5 minutes at 100,000 datasets and 15 at 250,000 (a nightly job, and after changes settle); reads, flows and findings fast enough for a page; one roll-up for a burst of reports. Read speed here is VeroMesh's side only: DataHub's own is measured on the dev install.",
+    "_comment": "lineage_bench.py (Gate 2: the roll-up load-tested at 100,000+ datasets). Set 1 December 2026 and met the same day on Azure (D4s v6, Fuseki, run 46725300449: the whole run 20.1 s at 100,000 datasets and 21.7 s at 250,000, peak 1.1 GB): the whole run within 5 minutes at 100,000 datasets and 15 at 250,000 (a nightly job, and after changes settle); reads, flows and findings fast enough for a page; one roll-up for a burst of reports. Read speed here is VeroMesh's side only: DataHub's own is measured on the dev install.",
     "budgets": {
       "default": {
         "systems_load_s": 60,
@@ -356,6 +356,37 @@
         "read_per_s": 1000,
         "burst_rollups": 1,
         "peak_rss_mb": 6000
+      }
+    },
+    "azure_2026_12_01": {
+      "machine": "Standard_D4s_v6",
+      "storage": "premium-ssd-v2",
+      "org": "medium",
+      "100000": {
+        "run_s": 20.13,
+        "run_again_s": 3.12,
+        "run_changed_s": 6.54,
+        "read_s": 0.89,
+        "rollup_s": 0.3,
+        "flows_s": 2.34,
+        "findings_s": 4.93,
+        "matching_s": 1.09,
+        "systems_load_s": 17.0,
+        "systems_match_s": 4.24,
+        "peak_rss_mb": 911
+      },
+      "250000": {
+        "run_s": 21.7,
+        "run_again_s": 4.89,
+        "run_changed_s": 8.59,
+        "read_s": 1.74,
+        "rollup_s": 1.14,
+        "flows_s": 2.22,
+        "findings_s": 5.04,
+        "matching_s": 0.75,
+        "systems_load_s": 15.86,
+        "systems_match_s": 4.85,
+        "peak_rss_mb": 1086
       }
     }
   }
