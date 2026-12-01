@@ -73,7 +73,11 @@ def compute(resolved: dict) -> dict:
         if s.values.get("catalogPlatforms"):
             covered.add(sid)  # the catalog's lineage reaches it, flows or not
     for (t, _), i in resolved.items():
-        if t == "system-instances" and i.values.get("catalogPlatforms") and i.values.get("instanceOf") in systems:
+        if (
+            t == "system-instances"
+            and i.values.get("catalogPlatforms")
+            and i.values.get("instanceOf") in systems
+        ):
             covered.add(i.values["instanceOf"])  # an instance's datasets are its system's
 
     declared: dict[tuple[str, str], dict] = {}
