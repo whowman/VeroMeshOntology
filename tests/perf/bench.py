@@ -40,8 +40,17 @@ sys.path.insert(0, str(HERE))
 
 import capacity  # noqa: E402
 import orggen  # noqa: E402
-from veromesh import changesets, coverage, decide, decisions, gcsetup, incremental  # noqa: E402
-from veromesh import findings, galaxy, graph  # noqa: E402
+from veromesh import (  # noqa: E402
+    changesets,
+    coverage,
+    decide,
+    decisions,
+    findings,
+    galaxy,
+    gcsetup,
+    graph,
+    incremental,
+)
 from veromesh import provenance as P  # noqa: E402
 from veromesh.rdf_store import make_store  # noqa: E402
 
