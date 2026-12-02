@@ -33,3 +33,9 @@
 .settings label.swatch-field { flex-direction: row; align-items: center; gap: 10px; color: var(--text); }
 .swatch-field input[type=color] { width: 38px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
 .swatch-field code { color: var(--text2); font-size: 12px; margin-left: auto; }
+.importance-table { width: 100%; border-collapse: collapse; grid-column: 1 / -1; }
+.importance-table th, .importance-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.importance-table th { color: var(--text2); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.importance-table select { max-width: 360px; }
+.importance-table input[type=range] { width: 140px; vertical-align: middle; margin-right: 8px; }
+#importance-form .buttons, #importance-form > label { grid-column: 1 / -1; }

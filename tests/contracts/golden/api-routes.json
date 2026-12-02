@@ -277,6 +277,61 @@
       "422"
     ]
   },
+  "GET /api/v1/graph/galaxy": {
+    "params": [
+      "wait? (query)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "GET /api/v1/graph/galaxy/{version}/find": {
+    "params": [
+      "q (query)",
+      "version (path)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "GET /api/v1/graph/galaxy/{version}/labels": {
+    "params": [
+      "count? (query)",
+      "start? (query)",
+      "version (path)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "GET /api/v1/graph/galaxy/{version}/nodes.bin": {
+    "params": [
+      "version (path)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "GET /api/v1/graph/galaxy/{version}/nodes/{index}": {
+    "params": [
+      "index (path)",
+      "version (path)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "GET /api/v1/graph/importance": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
   "GET /api/v1/graph/model": {
     "params": [
       "format? (query)"
@@ -1136,6 +1191,16 @@
     ]
   },
   "PUT /api/v1/governance/settings": {
+    "body": {
+      "application/json": "object"
+    },
+    "params": [],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "PUT /api/v1/graph/importance": {
     "body": {
       "application/json": "object"
     },

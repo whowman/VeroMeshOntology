@@ -48,6 +48,7 @@ For encryption in transit (`deploy/mesh/`), from their own charts at the version
 | python-multipart (for mcp) | Apache-2.0 |
 | scramp (for pg8000) | MIT-0 |
 | tzdata | Apache-2.0 |
+| numpy (the Model map's galaxy layout) | BSD-3-Clause |
 
 ## Browser libraries (steward screen's Model map)
 
@@ -55,11 +56,9 @@ Bundled into one file, `service/src/veromesh/static/common/vendor/graph.min.js`,
 
 | Package | Version | License | Use |
 | --- | --- | --- | --- |
+| three (three.js), with its OrbitControls and MapControls | 0.187.0 | MIT | The galaxy: every entity as a planet, in 2D and 3D, drawn on the graphics card |
 | cytoscape (Cytoscape.js) | 3.35.0 | MIT | Model view and entity view |
-| cytoscape-fcose, cose-base, layout-base | 2.2.0 | MIT | Force-directed layout for Cytoscape.js |
-| sigma (Sigma.js) | 3.0.3 | MIT | Organization view (WebGL, many entities) |
-| graphology, graphology-layout, graphology-layout-forceatlas2, graphology-utils, graphology-types | 0.26.0 / 0.6.1 / 0.10.1 | MIT | Graph model and layouts for Sigma.js |
-| events, mnemonist, obliterator, pandemonium | per lock file | MIT | Dependencies of the above |
+| cytoscape-fcose, cose-base, layout-base | 2.2.0 / 2.2.0 / 2.0.1 | MIT | Force-directed layout for Cytoscape.js |
 
 esbuild (MIT) bundles them at build time and is not shipped.
 

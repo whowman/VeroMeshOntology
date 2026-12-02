@@ -1,12 +1,14 @@
-/* VeroMesh steward screen: the Model map. Cytoscape.js draws the model view (the entity types
-   and how they refer to each other) and the entity view (one entity and its neighbours, opened
-   a step at a time); Sigma.js draws the organization view (many entities at once, WebGL). The
-   libraries are bundled with the service (/common/vendor/graph.min.js), nothing is fetched from
-   the internet. Colours come from Administration > Model map (GET /api/v1/graph/palette). */
+/* VeroMesh steward screen: the Model map. The galaxy (galaxy.js, three.js) draws every entity
+   as a planet, flat (2D, the default) or to fly around (3D); Cytoscape.js draws the model view
+   (the entity types and how they refer to each other) and the entity view (one entity and its
+   neighbours, opened a step at a time). The libraries are bundled with the service
+   (/common/vendor/graph.min.js), nothing is fetched from the internet. Colours and how
+   importance is worked out come from Administration > Model map. */
 
 const VMMap = (() => {
   const G = window.VMGraph;
-  const m = { cy: null, sigma: null, palette: null, model: null, view: "model", focus: null, ready: false };
+  const m = { cy: null, palette: null, model: null, rules: null, view: "galaxy", focus: null, ready: false };
+  const typeLabel = (t) => { const n = m.model && m.model.elements.nodes.find((x) => x.data.id === t); return n ? n.data.label : t; };
 
   const color = (type) => (m.palette.types[type] || m.palette.text);
   const ring = (status) => (m.palette.attestation[status] || m.palette.edge);
@@ -14,7 +16,7 @@ const VMMap = (() => {
 
   function clear() {
     if (m.cy) { m.cy.destroy(); m.cy = null; }
-    if (m.sigma) { m.sigma.kill(); m.sigma = null; }
+    if (window.VMGalaxy) VMGalaxy.stop();
     $("#map").replaceChildren();
     $("#map").style.background = m.palette.background;
   }
@@ -175,30 +177,100 @@ const VMMap = (() => {
     note(`Opened ${count(fresh.length, "neighbour", "neighbours")} of ${opened.data("label")}.`);
   }
 
-  // ---------------------------------------------------------------- Sigma
+  // ---------------------------------------------------------------- the galaxy
 
-  async function showOrg() {
-    const types = orgTypes();
-    const limit = Number($("#map-limit").value);
-    note("Loading…");
-    const g = await api(`/api/v1/graph?format=json&limit=${limit}${types.length ? "&type=" + types.join(",") : ""}`);
-    clear();
-    const graph = new G.Graph({ multi: true, type: "directed" });
-    for (const n of g.nodes) graph.addNode(n.id, { label: n.label, color: color(n.type), size: 3, data: n });
-    for (const e of g.edges) if (graph.hasNode(e.source) && graph.hasNode(e.target)) graph.addEdgeWithKey(e.id, e.source, e.target, { color: m.palette.edge, size: 0.6, label: e.label });
-    graph.forEachNode((key) => graph.setNodeAttribute(key, "size", 2 + Math.min(14, Math.sqrt(graph.degree(key)) * 1.6)));
-    G.circular.assign(graph);
-    const n = graph.order;
-    const t0 = performance.now();
-    if (n > 1) G.forceAtlas2.assign(graph, { iterations: n > 20000 ? 15 : n > 5000 ? 40 : 120, settings: { ...G.forceAtlas2.inferSettings(graph), barnesHutOptimize: n > 2000 } });
-    m.sigma = new G.Sigma(graph, $("#map"), {
-      labelColor: { color: m.palette.text }, labelRenderedSizeThreshold: 9, defaultEdgeType: "line",
-      renderEdgeLabels: false, labelFont: "system-ui, sans-serif",
-    });
-    m.sigma.on("clickNode", ({ node }) => { const d = graph.getNodeAttribute(node, "data"); detail({ ...d, ...Object.fromEntries(Object.entries(d.attributes || {}).map(([k, v]) => ["attr_" + k, v])) }); });
-    m.sigma.on("doubleClickNode", ({ node, event }) => { event.preventSigmaDefault(); const d = graph.getNodeAttribute(node, "data"); openEntity(d.type, d.entityId); });
-    note(`${count(n, "entity", "entities")}, ${count(graph.size, "reference", "references")}; laid out in ${Math.round(performance.now() - t0)} ms${g.truncated ? `. More are held: raise the limit or choose types` : ""}. Double-click an entity to open it in the entity view.`);
+  function galaxyDetail(d, act) {
+    const n = d.node;
+    const box = $("#map-detail");
+    const h = el("h3", null, n.label);
+    h.style.textTransform = "none";
+    h.style.fontSize = "16px";
+    h.style.color = "var(--text)";
+    const dl = el("dl");
+    const add = (k, v) => { if (v === undefined || v === null || v === "") return; dl.append(el("dt", null, k), el("dd", null, Array.isArray(v) ? v.join(", ") : String(v))); };
+    add("Type", n.typeLabel);
+    add("ID", n.entityId);
+    add("Solar system", n.system);
+    add("Importance", `${Math.round((n.importance || 0) * 100)} of 100`);
+    add("Attestation", n.attestation);
+    add("Findings", n.findings || 0);
+    for (const [k, v] of Object.entries(n.attributes || {})) add(k, v);
+    if (n.withheld && n.withheld.length) add("Withheld", n.withheld);
+    const go = el("button", "primary", "Open in the entity view");
+    go.addEventListener("click", () => openEntity(n.type, n.entityId).catch((e) => say(e.message, "error")));
+    const parts = [h, dl, go];
+    if (d.references.length) {
+      parts.push(el("h3", null, d.total > d.references.length ? `References (${num(d.references.length)} of ${num(d.total)})` : `References (${num(d.total)})`));
+      const ul = el("ul", "map-refs");
+      for (const r of d.references.slice(0, 300)) {
+        const li = el("li");
+        const b = el("button", "link", r.name);
+        b.addEventListener("click", () => act.flyTo(r.index, true));
+        li.append(el("span", "meta", r.direction === "out" ? `${r.label} → ` : `← ${r.label} `), b, el("span", "meta", ` ${typeLabel(r.type)}`));
+        ul.append(li);
+      }
+      parts.push(ul);
+    }
+    box.replaceChildren(...parts);
   }
+
+  function ruleText(t) {
+    const r = m.rules && m.rules.types[t];
+    if (!r || r.rule === "dependents") return "what depends on it";
+    const opts = m.rules.options[t] || {};
+    let what;
+    if (r.rule === "inbound") what = ((opts.inbound || []).find((o) => o.from === r.from && o.field === r.field) || {}).label || r.field;
+    else what = ((opts.value || []).find((o) => o.field === r.field) || {}).label || r.field;
+    return r.weight >= 1 ? what : `${what}, ${Math.round(r.weight * 100)}%; what depends on it, ${Math.round((1 - r.weight) * 100)}%`;
+  }
+
+  function galaxyLegend() {
+    const box = $("#map-legend");
+    const rows = [];
+    const types = (m.model && m.model.elements.nodes.map((n) => n.data)) || [];
+    for (const t of types) {
+      const r = el("div", "row");
+      const sw = el("span", "planet-swatch");
+      sw.style.setProperty("--c", color(t.id));
+      const label = el("span", null, t.label);
+      label.title = `Size: ${ruleText(t.id)}`;
+      r.append(sw, label);
+      rows.push(r);
+    }
+    rows.push(el("h3", null, "Halo: attestation"));
+    for (const st of ["attested", "unconfirmed", "disputed", "expired"]) {
+      const r = el("div", "row");
+      const rg = el("span", "ring");
+      rg.style.borderColor = ring(st);
+      r.append(rg, el("span", null, st));
+      rows.push(r);
+    }
+    rows.push(el("p", "meta", "Size: importance (hover a type for how it is worked out; set on Administration > Model map). Ringed planets are the stars of their solar systems. A moon: findings name the entity."));
+    box.replaceChildren(...rows);
+  }
+
+  async function showGalaxy(mode) {
+    clear();
+    $("#map-detail").replaceChildren(el("p", "meta", "Click a planet to see it here."));
+    if (!VMGalaxy.available()) { note("The map's graph libraries did not load."); return; }
+    note("Loading the galaxy…");
+    galaxyLegend();
+    const types = {};
+    for (const n of m.model.elements.nodes) types[n.data.id] = n.data.label;
+    await VMGalaxy.show($("#map"), mode, m.palette, { detail: galaxyDetail, note, openEntity, typeLabels: types });
+  }
+
+  async function findInGalaxy() {
+    const q = $("#map-find").value.trim();
+    const m1 = q.match(/#(\d+)$/);
+    if (m1) { VMGalaxy.flyTo(Number(m1[1]), true); return; }
+    const hits = await VMGalaxy.find(q);
+    $("#map-finds").replaceChildren(...hits.map((h) => new Option(`${h.name} (${typeLabel(h.type)}) #${h.index}`)));
+    if (hits.length === 1) VMGalaxy.flyTo(hits[0].index, true);
+    else if (!hits.length) note(`Nothing named like "${q}".`);
+  }
+
+  // ---------------------------------------------------------------- (no organization view: the galaxy shows everything)
 
   // ---------------------------------------------------------------- controls
 
@@ -230,28 +302,21 @@ const VMMap = (() => {
     return hit ? hit[0] : v;
   }
 
-  function orgTypes() {
-    return Array.from(document.querySelectorAll("#map-org-types input:checked")).map((c) => c.value);
-  }
-
   function setView(v, quiet) {
     m.view = v;
     $("#map-entity-pick").hidden = v !== "entity";
-    $("#map-org-pick").hidden = v !== "org";
+    $("#map-galaxy-pick").hidden = !v.startsWith("galaxy");
     if (quiet) return;
     if (v === "model") showModel().catch((e) => say(e.message, "error"));
     else if (v === "entity") { if (m.focus) openEntity(m.focus.type, m.focus.id).catch((e) => say(e.message, "error")); else { clear(); note("Choose a type and an entity, then Show."); } }
-    else { clear(); note("Choose types (or none for all) and Draw."); }
+    else showGalaxy(v === "galaxy3d" ? "3d" : "2d").catch((e) => say(e.message, "error"));
   }
 
   async function download(fmt) {
     let url;
     if (m.view === "model") url = `/api/v1/graph/model?format=${fmt}`;
     else if (m.view === "entity" && m.focus) url = `/api/v1/graph?focus=${encodeURIComponent(m.focus.type + "/" + m.focus.id)}&depth=${m.focus.depth}&limit=2000&format=${fmt}`;
-    else {
-      const types = orgTypes();
-      url = `/api/v1/graph?limit=${$("#map-limit").value}&format=${fmt}${types.length ? "&type=" + types.join(",") : ""}`;
-    }
+    else url = `/api/v1/graph?limit=50000&format=${fmt}`;
     const headers = {};
     const t = token();
     if (t) headers.Authorization = "Bearer " + t;
@@ -272,20 +337,14 @@ const VMMap = (() => {
     m.model = await api("/api/v1/graph/model");
     const types = m.model.elements.nodes.map((n) => n.data);
     $("#map-type").replaceChildren(...types.map((t) => new Option(`${t.label} (${num(t.count)})`, t.id)));
-    $("#map-org-types").replaceChildren(...types.map((t) => {
-      const l = el("label");
-      const c = el("input");
-      c.type = "checkbox";
-      c.value = t.id;
-      c.addEventListener("change", () => { const n = orgTypes().length; $("#map-org-summary").textContent = n ? count(n, "type", "types") : "All types"; });
-      l.append(c, document.createTextNode(` ${t.label} (${num(t.count)})`));
-      return l;
-    }));
+    m.rules = await api("/api/v1/graph/importance");
     $("#map-view").addEventListener("change", () => setView($("#map-view").value));
     $("#map-type").addEventListener("change", () => { $("#map-id").value = ""; fillIds(); });
     $("#map-go").addEventListener("click", () => openEntity($("#map-type").value, pickedId()).catch((e) => say(e.message, "error")));
     $("#map-id").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#map-go").click(); });
-    $("#map-org-go").addEventListener("click", () => showOrg().catch((e) => say(e.message, "error")));
+    let typing = 0;
+    $("#map-find").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => findInGalaxy().catch((e) => say(e.message, "error")), 300); });
+    $("#map-find").addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(typing); findInGalaxy().catch((er) => say(er.message, "error")); } });
     $("#map-download").addEventListener("change", () => {
       const f = $("#map-download").value;
       $("#map-download").value = "";

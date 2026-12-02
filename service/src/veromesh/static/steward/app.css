@@ -110,3 +110,12 @@ td.nowrap { white-space: nowrap; }
 .map-types summary { cursor: pointer; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); list-style: none; }
 .map-types[open] > div { position: absolute; z-index: 5; top: 110%; left: 0; display: grid; gap: 6px; padding: 10px 12px; min-width: 240px; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; }
 .map-types label { display: flex; gap: 6px; align-items: center; color: var(--text); white-space: nowrap; }
+.galaxy-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.galaxy-labels > div { position: absolute; left: 0; top: 0; white-space: nowrap; color: var(--text); text-shadow: 0 0 3px var(--ink), 0 0 6px var(--ink); }
+.galaxy-labels .sys { font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.galaxy-labels .planet { font-size: 11px; color: var(--text2); }
+.galaxy-tip { position: absolute; pointer-events: none; padding: 4px 8px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line); color: var(--text); font-size: 12px; white-space: nowrap; }
+.map canvas { display: block; }
+.planet-swatch { width: 14px; height: 14px; border-radius: 50%; flex: none; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 70%, white), var(--c) 45%, color-mix(in srgb, var(--c) 45%, black)); }
+.map-refs { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 13px; }
+.map-refs .link { padding: 0; }
