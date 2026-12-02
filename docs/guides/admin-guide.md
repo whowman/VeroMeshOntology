@@ -147,6 +147,8 @@ The rules VeroMesh governs by are set on **Administration > Governance**. Each c
 
 The steward screen's Model map colours each entity type, the border that shows whether an entity's facts are attested, and its background, arrows and text. It starts in VeroMesh's palette. Change any of them on **Administration > Model map** (colour pickers; **Back to VeroMesh's palette** undoes every change). Each type also has its own shape, so the map stays readable for people who do not tell colours apart. Every change is on the decision log. Over the API: `GET`/`PUT /api/v1/graph/palette`.
 
+The same page sets **importance**, the size of each planet in the galaxy. By default it is what depends on the entity: how many references point at it. For each type you can choose instead references of one kind (People: *Reports to*, a person's span of control) or one of its own fields (Systems: *Criticality*, low to critical), and mix that rule with what depends on it with the slider (100% is the rule alone). **Entities per solar system** sets how many stars there are: the most important entities, one per that many entities. **Back to what depends on it** undoes every change. Each change is on the decision log, and the galaxy is laid out again the next time it is opened. Over the API: `GET`/`PUT /api/v1/graph/importance`.
+
 # Notices to owners
 
 When a steward records in a meeting what owners confirmed (User Guide, *Attesting in meetings*), each owner is told what was recorded and until when they may object, with one reminder. Set it up on **Administration > Notices**:

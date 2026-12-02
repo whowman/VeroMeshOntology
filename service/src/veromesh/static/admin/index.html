@@ -227,6 +227,19 @@
         <button type="button" id="p-reset" class="secondary">Back to VeroMesh's palette</button>
       </div>
     </form>
+    <h2 class="section">Importance: how big each planet is</h2>
+    <p class="lead">In the galaxy each entity is a planet sized by its importance. By default that is <b>what depends on it</b>: how many references point at it (the people who report to someone, the capabilities a system supports, the KPIs an objective is measured by). A type can follow a rule of its own instead, <b>references of one kind</b> (a person's span of control) or <b>one of its fields</b> (a system's criticality), mixed with what depends on it as you choose. The most important entities become the stars of solar systems. Every change is on the decision log.</p>
+    <form id="importance-form" class="settings importance">
+      <table class="importance-table">
+        <thead><tr><th>Type</th><th>Size follows</th><th>Mix</th></tr></thead>
+        <tbody id="imp-rows"></tbody>
+      </table>
+      <label>Entities per solar system, about <input id="imp-system" type="number" min="20" max="20000" step="10"></label>
+      <div class="buttons">
+        <button type="submit" class="primary">Save</button>
+        <button type="button" id="imp-reset" class="secondary">Back to what depends on it, for every type</button>
+      </div>
+    </form>
   </section>
 </main>
 

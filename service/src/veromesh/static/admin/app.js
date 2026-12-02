@@ -618,6 +618,70 @@ async function showPalette() {
   } catch (e) { say(e.message, "error"); }
 }
 
+// Importance: each type's rule, as a choice of "what depends on it", one kind of reference to
+// it, or one of its fields; a slider mixes the rule with what depends on it.
+
+function importanceRow(t, opt, rule) {
+  const tr = el("tr");
+  const sel = el("select");
+  sel.dataset.type = t;
+  sel.append(new Option("What depends on it", "dependents"));
+  for (const o of opt.inbound) sel.append(new Option(`References: ${o.label}`, `inbound|${o.from}|${o.field}`));
+  for (const o of opt.value) sel.append(new Option(`${o.label}${o.kind === "ranked" ? ` (${o.values.join(" < ")})` : ""}`, `value|${o.field}`));
+  sel.value = rule.rule === "inbound" ? `inbound|${rule.from}|${rule.field}` : rule.rule === "value" ? `value|${rule.field}` : "dependents";
+  const mix = el("input");
+  mix.type = "range";
+  mix.min = "0";
+  mix.max = "100";
+  mix.step = "5";
+  mix.value = String(Math.round((rule.rule === "dependents" ? 1 : rule.weight) * 100));
+  const out = el("span", "meta");
+  const show = () => {
+    mix.disabled = sel.value === "dependents";
+    out.textContent = mix.disabled ? "" : `${mix.value}% the rule, ${100 - Number(mix.value)}% what depends on it`;
+  };
+  mix.addEventListener("input", show);
+  sel.addEventListener("change", show);
+  show();
+  const cell = el("td");
+  cell.append(mix, out);
+  tr.append(el("td", null, opt.label), el("td"), cell);
+  tr.children[1].append(sel);
+  tr.dataset.type = t;
+  return tr;
+}
+
+async function showImportance() {
+  try {
+    const r = await api("/api/v1/graph/importance");
+    $("#imp-rows").replaceChildren(...Object.entries(r.options).map(([t, opt]) => importanceRow(t, opt, r.types[t])));
+    $("#imp-system").value = r.systemSize;
+  } catch (e) { say(e.message, "error"); }
+}
+
+function wireImportance() {
+  $("#importance-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const types = {};
+    document.querySelectorAll("#imp-rows tr").forEach((tr) => {
+      const v = tr.querySelector("select").value.split("|");
+      const w = Number(tr.querySelector("input[type=range]").value) / 100;
+      if (v[0] === "dependents") types[tr.dataset.type] = { rule: "dependents" };
+      else if (v[0] === "inbound") types[tr.dataset.type] = { rule: "inbound", from: v[1], field: v[2], weight: w };
+      else types[tr.dataset.type] = { rule: "value", field: v[1], weight: w };
+    });
+    try {
+      await api("/api/v1/graph/importance", { method: "PUT", body: { types, systemSize: Number($("#imp-system").value) } });
+      say("Importance saved; the galaxy is laid out again the next time it is opened. On the decision log.", "ok");
+      showImportance();
+    } catch (e) { say(e.message, "error"); }
+  });
+  $("#imp-reset").addEventListener("click", async () => {
+    try { await api("/api/v1/graph/importance", { method: "PUT", body: { reset: true } }); say("Every type's size follows what depends on it again.", "ok"); showImportance(); }
+    catch (e) { say(e.message, "error"); }
+  });
+}
+
 function wirePalette() {
   $("#palette-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -638,7 +702,7 @@ function wirePalette() {
 
 // ------------------------------------------------------------------ tabs and start
 
-const SHOW = { licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, lineage: showLineage, governance: showGovernance, mapcolours: showPalette };
+const SHOW = { licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, lineage: showLineage, governance: showGovernance, mapcolours: () => { showPalette(); showImportance(); } };
 
 function openTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
@@ -672,6 +736,7 @@ async function start() {
     wireLineage();
     wireGovernance();
     wirePalette();
+    wireImportance();
     licenceBanner();
     openTab(SHOW[location.hash.slice(1)] ? location.hash.slice(1) : "licence");
   } catch (e) {

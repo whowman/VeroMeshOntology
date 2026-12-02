@@ -5,10 +5,7 @@
   "dependencies": {
     "cytoscape": "3.35.0",
     "cytoscape-fcose": "2.2.0",
-    "graphology": "0.26.0",
-    "graphology-layout": "0.6.1",
-    "graphology-layout-forceatlas2": "0.10.1",
-    "sigma": "3.0.3"
+    "three": "0.187.0"
   },
   "devDependencies": {
     "esbuild": "0.24.2"

@@ -37,13 +37,15 @@ To write: one worked example (an agent asking to approve an invoice) traced thro
 
 ## Seeing the model: the Model map
 
-The steward screen's **Model map** tab draws the model, in three views:
+The steward screen's **Model map** tab draws the model, in four views:
+
+- **Galaxy** (the view it opens on): every entity as a planet. Its colour is its kind and its size its importance (by default how much depends on it: the people who report to someone, the capabilities a system supports). Entities gather in solar systems around the most important ones, each system named after its star, which wears a ring. A halo shows whether the entity's facts are attested (green), unconfirmed (amber), or disputed or expired (red); a moon, that findings name it. Drag to move and scroll to zoom: names appear as you get close. Click a planet to see its details and its references on the right, with a line to each; click a reference to fly there. **Find** flies to an entity by name.
+- **Galaxy in 3D:** the same galaxy to fly around: drag to turn, scroll to zoom, right-drag to move.
 
 - **Model:** each kind of entity, with how many are held, and an arrow for each way one kind refers to another (hover an arrow for its name and count). Click a kind to see it; *Show one of these and its neighbours* opens the entity view.
 - **Entity:** one entity and what it is connected to, a chosen number of steps out. Each kind of entity has its own colour and shape. The border shows whether its facts are attested (green), unconfirmed (amber), or disputed or expired (red); ⚠ and a number count the findings that name it; +n means it has neighbours not shown yet: double-click it to open them. Click any entity to see its details on the right, and *Centre the map here* to start again from it.
-- **Organization:** many entities at once (all kinds, or the kinds you tick), drawn on the graphics card, so tens of thousands stay smooth. Double-click an entity to open it in the entity view.
 
-**Download** saves what is on the map for Cytoscape desktop, yEd or Gephi. You see, and download, only what you are allowed to see: people's personal details, and the reporting lines held in them, are left out unless you have the need.
+Right after a change to the model the galaxy shows the layout from before it, says so, and swaps in the new one by itself once it is ready. **Download** saves what is on the map for Cytoscape desktop, yEd or Gephi. You see, and download, only what you are allowed to see: people's personal details, and the reporting lines held in them, are left out unless you have the need.
 
 ## Sources, the effective model and conflicts
 

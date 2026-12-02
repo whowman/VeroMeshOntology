@@ -153,4 +153,4 @@ def test_every_bundled_browser_library_is_listed_and_allowed():
     assert {k: v for k, (v, _) in listed.items()} == runtime
     assert {lic for _, lic in listed.values()} <= {"MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0"}
     table = (here.parent / "THIRD_PARTY_LICENSES.md").read_text()
-    assert all(name in table for name in ("cytoscape", "sigma", "graphology"))
+    assert all(name in table for name in ("cytoscape", "three"))

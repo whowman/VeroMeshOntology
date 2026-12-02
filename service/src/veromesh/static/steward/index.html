@@ -38,12 +38,13 @@
   <div id="message" class="message" role="status" hidden></div>
 
   <section id="tab-map" class="tab" hidden>
-    <p class="lead">The organizational model as a picture. <b>Model</b>: the entity types and how they refer to each other, with how many of each are held. <b>Entity</b>: one entity and its neighbours; double-click a node to open its neighbours, and its border shows whether its facts are attested. <b>Organization</b>: many entities at once, drawn on the graphics card. Personal details you do not need to see are left out.</p>
+    <p class="lead">The organizational model as a picture. <b>Galaxy</b>: every entity as a planet, its colour its type and its size its importance, in solar systems around the most important ones; flat, or in <b>3D</b> to fly around. <b>Model</b>: the entity types and how they refer to each other, with how many of each are held. <b>Entity</b>: one entity and its neighbours; double-click a node to open its neighbours, and its border shows whether its facts are attested. Personal details you do not need to see are left out.</p>
     <div class="toolbar map-toolbar">
       <label>View <select id="map-view">
+        <option value="galaxy" selected>Galaxy</option>
+        <option value="galaxy3d">Galaxy in 3D</option>
         <option value="model">Model</option>
         <option value="entity">Entity</option>
-        <option value="org">Organization</option>
       </select></label>
       <span id="map-entity-pick" hidden>
         <label>Type <select id="map-type"></select></label>
@@ -52,10 +53,9 @@
         <label>Steps out <select id="map-depth"><option>1</option><option selected>2</option><option>3</option></select></label>
         <button id="map-go" class="primary" type="button">Show</button>
       </span>
-      <span id="map-org-pick" hidden>
-        <details class="map-types"><summary id="map-org-summary">All types</summary><div id="map-org-types"></div></details>
-        <label>At most <select id="map-limit"><option>2000</option><option selected>10000</option><option>50000</option></select> entities</label>
-        <button id="map-org-go" class="primary" type="button">Draw</button>
+      <span id="map-galaxy-pick">
+        <label>Find <input id="map-find" list="map-finds" placeholder="Name" size="28"></label>
+        <datalist id="map-finds"></datalist>
       </span>
       <span class="spacer"></span>
       <label>Download <select id="map-download">
@@ -158,6 +158,7 @@
 
 <script src="/common/vm.js"></script>
 <script src="/common/vendor/graph.min.js"></script>
+<script src="/steward/galaxy.js"></script>
 <script src="/steward/map.js"></script>
 <script src="/steward/app.js"></script>
 </body>

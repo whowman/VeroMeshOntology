@@ -39,6 +39,7 @@ from . import (
     findings,
     flows,
     followup,
+    galaxy,
     gateway,
     gcsetup,
     graph,
@@ -1050,6 +1051,117 @@ def create_app(
             }
         )
         return graph.palette(store)
+
+    # ------------------------------------------------------------ the galaxy (galaxy.py)
+
+    def galaxy_view(s, c, who) -> tuple[str, object]:
+        """The caller's view (what they may see, the importance rules) and how to build it."""
+        sees_all = who.has(*auth.PERSONAL)
+        withheld = {
+            t: (frozenset() if sees_all else auth.personal_fields(t, c, who)) for t in graph.node_types()
+        }
+        rules = galaxy.settings(usage_of(app).store)
+        view = galaxy.view_key(withheld, rules)
+
+        def make():
+            return graph_model(s, c, who), rules
+
+        return view, make
+
+    def galaxy_at(s, c, who, version: str) -> galaxy.Galaxy:
+        view, _ = galaxy_view(s, c, who)
+        g = galaxy.by_version(s.store, view, version)
+        if g is None:
+            raise HTTPException(
+                409, "The model or its settings changed since the map was loaded: load it again."
+            )
+        return g
+
+    @app.get("/api/v1/graph/galaxy", dependencies=need(auth.READ), tags=["model"])
+    def galaxy_header(s: Svc, c: Cfg, who: Who, wait: bool = False) -> dict:
+        """The galaxy: every entity as a planet (colour its type, size its importance) in solar
+        systems around the most important entities, laid out on the server for a flat map and for
+        3D. This header names the version, the types, the systems (name, first node, count,
+        centre, radius) and how to read ``nodes.bin``. After an edit the previous layout comes
+        back with ``stale: true`` while the new one is built; ``wait=true`` waits for it."""
+        view, make = galaxy_view(s, c, who)
+        g, stale = galaxy.current(s.store, view, make, wait=wait)
+        return galaxy.public_header(g, stale)
+
+    @app.get("/api/v1/graph/galaxy/{version}/nodes.bin", dependencies=need(auth.READ), tags=["model"])
+    def galaxy_nodes(s: Svc, c: Cfg, who: Who, version: str):
+        """Every node packed (the header's ``layout.format``): positions in 2D and 3D, importance,
+        type, attestation status, findings and whether it is a system's star."""
+        g = galaxy_at(s, c, who, version)
+        return Response(
+            g.packed,
+            media_type="application/octet-stream",
+            headers={"Cache-Control": "private, max-age=86400, immutable"},
+        )
+
+    @app.get("/api/v1/graph/galaxy/{version}/labels", dependencies=need(auth.READ), tags=["model"])
+    def galaxy_labels(
+        s: Svc,
+        c: Cfg,
+        who: Who,
+        version: str,
+        start: Annotated[int, Query(ge=0)] = 0,
+        count: Annotated[int, Query(ge=1, le=galaxy.LABELS_MAX)] = 1000,
+    ) -> dict:
+        """Names of nodes ``start`` to ``start + count`` (a system's nodes are contiguous)."""
+        g = galaxy_at(s, c, who, version)
+        return {"start": start, "labels": g.labels(start, count)}
+
+    @app.get("/api/v1/graph/galaxy/{version}/nodes/{index}", dependencies=need(auth.READ), tags=["model"])
+    def galaxy_node(s: Svc, c: Cfg, who: Who, version: str, index: int) -> dict:
+        """One node: the entity's details (attestation, findings, importance, its system) and its
+        references in both directions, each with the other node's index."""
+        g = galaxy_at(s, c, who, version)
+        if not 0 <= index < g.count:
+            raise HTTPException(404, "No such node.")
+        return g.node(index)
+
+    @app.get("/api/v1/graph/galaxy/{version}/find", dependencies=need(auth.READ), tags=["model"])
+    def galaxy_find(s: Svc, c: Cfg, who: Who, version: str, q: str) -> list[dict]:
+        """Nodes whose name contains ``q`` (at most 20), with their index, to fly to."""
+        return galaxy_at(s, c, who, version).find(q)
+
+    @app.get("/api/v1/graph/importance", dependencies=need(auth.READ), tags=["model"])
+    def importance_get() -> dict:
+        """How each type's importance (a planet's size) is worked out, and what it can follow:
+        ``dependents`` (how many references point at it, the default), ``inbound`` (one kind of
+        reference, e.g. span of control) or ``value`` (a numeric or ranked field, e.g. criticality),
+        mixed with dependents by ``weight``; and the size of a solar system."""
+        return {**galaxy.settings(usage_of(app).store), "options": galaxy.options()}
+
+    @app.put("/api/v1/graph/importance", dependencies=need(auth.ADMIN), tags=["model"])
+    def importance_put(who: Who, dl: Log, body: Annotated[dict, Body()]) -> dict:
+        """Change how importance is worked out (only the types given; ``{"reset": true}`` goes back
+        to dependents for every type). On the decision log."""
+        store = usage_of(app).store
+        if body == {"reset": True}:
+            store.put_setting(galaxy.IMPORTANCE_SETTING, {})
+            change = {"reset": True}
+        else:
+            try:
+                change = galaxy.check_settings(body)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            stored = store.setting(galaxy.IMPORTANCE_SETTING) or {}
+            merged = {**stored, **change}
+            if "types" in change:
+                merged["types"] = {**(stored.get("types") or {}), **change["types"]}
+            store.put_setting(galaxy.IMPORTANCE_SETTING, merged)
+        dl.append(
+            {
+                "kind": "configuration",
+                "setting": galaxy.IMPORTANCE_SETTING,
+                "value": change,
+                "outcome": "changed",
+                "subject": who.subject,
+            }
+        )
+        return {**galaxy.settings(store), "options": galaxy.options()}
 
     @app.get("/api/v1/matching", dependencies=need(auth.STEWARD), tags=["systems"])
     def matching_overview(s: Svc) -> dict:
