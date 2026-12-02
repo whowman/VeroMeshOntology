@@ -46,6 +46,7 @@ from . import changesets, clock, domains, followup, incremental
 from . import entities as E
 from . import provenance as prov
 from .decisions import DecisionLog
+from .modelcache import cached
 from .rdf_store import RDFStore
 
 MONEY_UNIT = re.compile(r"^\s*([A-Za-z]{3})\b")  # "USD per invoice"
@@ -94,14 +95,21 @@ class Model:
         return [{"id": p["id"], "name": p.get("name")} for p in self.by("people", "rolesFilled", role)]
 
     def sources_holding(self, type_: str, rid: str) -> set[str]:
-        """The source systems that state this entity (one query, not a read of every claim)."""
+        """The source systems that state this entity (one query, not a read of every claim;
+        kept until the model changes, as every check asks it of the agent's principal)."""
         iri = E.iri_for(self._base, rid)
         cls = E.TYPES[type_].cls
-        res = self._store.query(
-            f"""SELECT DISTINCT ?g WHERE {{ GRAPH ?g {{ <{iri}> a <{cls}> }}
-                FILTER(STRSTARTS(STR(?g), "{changesets.SOURCE_GRAPH_BASE}")) }}"""
-        )
-        return {b["g"]["value"][len(changesets.SOURCE_GRAPH_BASE) :] for b in res["results"]["bindings"]}
+
+        def ask() -> frozenset[str]:
+            res = self._store.query(
+                f"""SELECT DISTINCT ?g WHERE {{ GRAPH ?g {{ <{iri}> a <{cls}> }}
+                    FILTER(STRSTARTS(STR(?g), "{changesets.SOURCE_GRAPH_BASE}")) }}"""
+            )
+            return frozenset(
+                b["g"]["value"][len(changesets.SOURCE_GRAPH_BASE) :] for b in res["results"]["bindings"]
+            )
+
+        return set(cached(self._store, ("sources-holding", type_, rid), ask))
 
     def employment(self, pid: str) -> str:
         """Whether a person is employed, decided by the authoritative source (issue #67).
@@ -184,7 +192,7 @@ def _holder_people(m: Model, holder: str | None, principal: str | None = None) -
     if m.get("people", holder) is not None:
         return [holder]
     if m.get("roles", holder) is not None:
-        return [p["id"] if isinstance(p, dict) else p for p in m.people_in(holder)]
+        return [p["id"] for p in m.by("people", "rolesFilled", holder)]
     ag = m.get("agents", holder)
     if ag is not None and ag.get("actsFor"):
         return [ag["actsFor"]]
@@ -257,7 +265,10 @@ def _next_authority(
             continue
         kind = a.get("limitKind") or "amount"
         limit = _dec(a.get("limitAmount") if kind == "amount" else a.get("limitValue"))
-        found.append((not m.people_in(holder), limit is None, limit or Decimal(0), a["id"], a))
+        # Whether anyone fills the holder (a lookup: listing a role's thousands of people
+        # here cost most of a check at 500,000 people).
+        nobody = not m.by("people", "rolesFilled", holder)
+        found.append((nobody, limit is None, limit or Decimal(0), a["id"], a))
     return min(found, key=lambda f: f[:4])[4] if found else None
 
 
