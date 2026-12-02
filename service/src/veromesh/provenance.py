@@ -18,6 +18,7 @@ cadence) are below; customers will be able to change them (Phase 2).
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -148,10 +149,18 @@ _FIELD_ORDER: dict[tuple[str, str], list[str]] = {}
 _UNION: set[tuple[str, str]] = set()
 
 
+_DOMAINS_IN_USE: dict | None = None  # the domains object _FIELD_ORDER and _UNION came from
+
+
 def use_domains(doms: dict[str, dict]) -> None:
+    """Rank by these domains. The same object as last time (domains.activate's cached copy,
+    on every check) changes nothing, so nothing is worked out again."""
     from . import domains as D
 
-    global _FIELD_ORDER, _UNION
+    global _FIELD_ORDER, _UNION, _DOMAINS_IN_USE
+    if doms is _DOMAINS_IN_USE:
+        return
+    _DOMAINS_IN_USE = doms
     _FIELD_ORDER = {k: D.order(doms, name) for k, name in D.field_domains(doms).items()}
     _UNION = D.union_fields(doms)
 
@@ -342,6 +351,13 @@ _DECLARED: dict[str, int] = {}
 
 
 def registry(store: RDFStore) -> dict[str, dict]:
+    """The registered sources, read once per model version (a decision check reads it twice:
+    at 500,000 people on Fuseki each read was a round trip on every check). A copy: callers
+    may change what they get."""
+    return copy.deepcopy(cached(store, "source-registry", lambda: _registry(store)))
+
+
+def _registry(store: RDFStore) -> dict[str, dict]:
     res = store.query(
         f"""SELECT ?name ?cat ?owner ?desc ?derived ?access ?fid WHERE {{ GRAPH <{REGISTRY_GRAPH}> {{
               ?s <{VMP.name}> ?name ; <{VMP.category}> ?cat .
@@ -439,16 +455,26 @@ def extract(graph: Graph, base: str) -> dict[tuple[str, str], dict]:
 
 
 def _claim_rows(
-    store: RDFStore, where: str, iri: str | None = None, changeset: str | None = None
+    store: RDFStore,
+    where: str,
+    iri: str | None = None,
+    changeset: str | None = None,
+    types: tuple[str, ...] | None = None,
 ) -> list[Claim]:
     """Claims matching ``where``; or the one claim ``iri``, or the claims ``changeset``
-    created (each looked up directly, not by reading every claim)."""
+    created, or the claims about entities of ``types`` (each looked up directly, not by
+    reading every claim)."""
     c = f"<{iri}>" if iri else "?c"
     head = f"(<{iri}> AS ?c)" if iri else "?c"
     by_cs = f"?c <{PROV.wasGeneratedBy}> <{CHANGESET_BASE}{changeset}> ." if changeset and not iri else ""
+    # The types first, so the store looks the claims up by type instead of scanning them all.
+    by_type = (
+        f"VALUES ?t {{ {' '.join(literal(t) for t in types)} }} {c} <{VMP.entityType}> ?t ." if types else ""
+    )
     rows = select(
         store,
         f"""SELECT {head} ?src ?t ?id ?vals ?obs ?vf ?vu ?gen ?inv ?cs ?held WHERE {{ GRAPH <{CLAIMS_GRAPH}> {{
+              {by_type}
               {by_cs}
               {c} a <{VMP.Claim}> ; <{VMP.source}> ?src ; <{VMP.entityType}> ?t ; <{VMP.entityId}> ?id ;
                  <{VMP.values}> ?vals ; <{VMP.observedAt}> ?obs ; <{PROV.generatedAtTime}> ?gen .
@@ -481,8 +507,16 @@ def _claim_rows(
 
 
 def read_claims(
-    store: RDFStore, *, current: bool = True, source: str | None = None, entity: tuple[str, str] | None = None
+    store: RDFStore,
+    *,
+    current: bool = True,
+    source: str | None = None,
+    entity: tuple[str, str] | None = None,
+    types: tuple[str, ...] | None = None,
 ) -> list[Claim]:
+    """The claims (current ones unless ``current=False``), of one source, about one entity, or
+    about entities of ``types`` only (read by type: at 500,000 people, reading every claim to
+    find the systems cost more than the rest of a changeset's commit)."""
     where = ""
     if current:
         where += f" FILTER NOT EXISTS {{ ?c <{PROV.invalidatedAtTime}> ?x }}"
@@ -490,14 +524,19 @@ def read_claims(
         where += f" FILTER(?src = {literal(source)})"
     if entity:
         where += f" FILTER(?t = {literal(entity[0])} && ?id = {literal(entity[1])})"
+    if types:
+        types = tuple(sorted(types))
+        if current and not source and not entity:
+            return list(cached(store, "claims:" + ",".join(types), lambda: _read_claims(store, where, types)))
+        return _read_claims(store, where, types)
     if current and not source and not entity:
         return list(cached(store, "claims", lambda: _read_claims(store, where)))
     return _read_claims(store, where)
 
 
-def _read_claims(store: RDFStore, where: str) -> list[Claim]:
+def _read_claims(store: RDFStore, where: str, types: tuple[str, ...] | None = None) -> list[Claim]:
     cats = categories(store)
-    out = _claim_rows(store, where)
+    out = _claim_rows(store, where, types=types)
     for c in out:
         c.category = cats.get(c.source, DEFAULT_CATEGORY)
     return out

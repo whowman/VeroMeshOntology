@@ -183,7 +183,7 @@ def _ref_targets(type_: str) -> dict[str, str]:
 def _held(store: RDFStore) -> dict[tuple[str, str], dict]:
     """(type, id) -> {"name", "cmdbId", "sources"} of the systems and instances held now."""
     out: dict[tuple[str, str], dict] = {}
-    for c in P.read_claims(store):
+    for c in P.read_claims(store, types=tuple(TYPES)):
         if c.type not in TYPES or c.category == "ended":
             continue
         h = out.setdefault(c.key, {"name": None, "cmdbId": None, "sources": set()})
