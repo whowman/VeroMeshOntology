@@ -29,12 +29,52 @@
   <button role="tab" data-tab="log" data-steward>Decisions</button>
   <button role="tab" data-tab="measures" data-steward>Measures</button>
   <button role="tab" data-tab="sources" data-steward>Sources</button>
+  <button role="tab" data-tab="map">Model map</button>
   <button role="tab" data-tab="coverage" data-steward>Data elements <span id="suggest-count" class="count"></span></button>
 </nav>
 
 <main>
   <div id="licence-banner" class="banner" role="status" hidden></div>
   <div id="message" class="message" role="status" hidden></div>
+
+  <section id="tab-map" class="tab" hidden>
+    <p class="lead">The organizational model as a picture. <b>Model</b>: the entity types and how they refer to each other, with how many of each are held. <b>Entity</b>: one entity and its neighbours; double-click a node to open its neighbours, and its border shows whether its facts are attested. <b>Organization</b>: many entities at once, drawn on the graphics card. Personal details you do not need to see are left out.</p>
+    <div class="toolbar map-toolbar">
+      <label>View <select id="map-view">
+        <option value="model">Model</option>
+        <option value="entity">Entity</option>
+        <option value="org">Organization</option>
+      </select></label>
+      <span id="map-entity-pick" hidden>
+        <label>Type <select id="map-type"></select></label>
+        <label>Entity <input id="map-id" list="map-ids" placeholder="Name or ID" size="28"></label>
+        <datalist id="map-ids"></datalist>
+        <label>Steps out <select id="map-depth"><option>1</option><option selected>2</option><option>3</option></select></label>
+        <button id="map-go" class="primary" type="button">Show</button>
+      </span>
+      <span id="map-org-pick" hidden>
+        <details class="map-types"><summary id="map-org-summary">All types</summary><div id="map-org-types"></div></details>
+        <label>At most <select id="map-limit"><option>2000</option><option selected>10000</option><option>50000</option></select> entities</label>
+        <button id="map-org-go" class="primary" type="button">Draw</button>
+      </span>
+      <span class="spacer"></span>
+      <label>Download <select id="map-download">
+        <option value="">…</option>
+        <option value="cytoscape">Cytoscape (JSON)</option>
+        <option value="graphml">GraphML (yEd, Gephi, Cytoscape)</option>
+        <option value="gexf">GEXF (Gephi)</option>
+      </select></label>
+    </div>
+    <div class="map-wrap">
+      <div id="map" class="map" aria-label="Model map"></div>
+      <aside id="map-side" class="map-side">
+        <div id="map-detail"><p class="meta">Select a node to see it here.</p></div>
+        <h3>Key</h3>
+        <div id="map-legend" class="map-legend"></div>
+      </aside>
+    </div>
+    <p id="map-note" class="meta"></p>
+  </section>
 
   <section id="tab-inbox" class="tab">
     <p class="lead">Decisions agents have asked about that need your answer, escalations above an agent's limit, and allowed actions you can still stop.</p>
@@ -117,6 +157,8 @@
 </template>
 
 <script src="/common/vm.js"></script>
+<script src="/common/vendor/graph.min.js"></script>
+<script src="/steward/map.js"></script>
 <script src="/steward/app.js"></script>
 </body>
 </html>

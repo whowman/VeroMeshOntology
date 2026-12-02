@@ -25,6 +25,7 @@
   <button role="tab" data-tab="gateway">Gateway</button>
   <button role="tab" data-tab="lineage">Lineage</button>
   <button role="tab" data-tab="governance">Governance</button>
+  <button role="tab" data-tab="mapcolours">Model map</button>
 </nav>
 
 <main>
@@ -209,6 +210,21 @@
       <div class="buttons">
         <button type="submit" class="primary">Save</button>
         <button type="button" id="g-defaults" class="secondary">Owners' rules as shipped</button>
+      </div>
+    </form>
+  </section>
+  <section id="tab-mapcolours" class="tab" hidden>
+    <p class="lead">The colours of the Model map on the steward screen: one per entity type (each type also has its own shape), the border that shows whether an entity's facts are attested, and the map's background, arrows and text. They start as VeroMesh's palette. Every change is on the decision log.</p>
+    <form id="palette-form" class="settings palette">
+      <h2 class="section">Entity types</h2>
+      <div id="p-types" class="swatches"></div>
+      <h2 class="section">Attestation border</h2>
+      <div id="p-attestation" class="swatches"></div>
+      <h2 class="section">The map</h2>
+      <div id="p-map" class="swatches"></div>
+      <div class="buttons">
+        <button type="submit" class="primary">Save</button>
+        <button type="button" id="p-reset" class="secondary">Back to VeroMesh's palette</button>
       </div>
     </form>
   </section>

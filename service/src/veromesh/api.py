@@ -13,7 +13,7 @@ from typing import Annotated
 
 from datahub.configuration.common import OperationalError
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.staticfiles import StaticFiles
 from mcp.server.fastmcp.server import StreamableHTTPASGIApp
@@ -41,6 +41,7 @@ from . import (
     followup,
     gateway,
     gcsetup,
+    graph,
     incremental,
     licence,
     lineage,
@@ -930,6 +931,125 @@ def create_app(
         the systems lineage covers, and where the two differ, each routed to the sending system's
         owner (also in the findings). ``system``: only the flows into and out of it."""
         return flows.for_system(flows.system_flows(s.store), system)
+
+    def graph_model(s, c, who) -> graph.Model:
+        """The effective model for graphs, with attestation status, findings and need to know."""
+        resolved, atts = prov._current(s.store)
+        found = findings.findings(s.store, c.instance_base)["findings"]
+        sees_all = who.has(*auth.PERSONAL)
+        return graph.Model(
+            resolved,
+            atts,
+            found,
+            withheld=(lambda t: frozenset()) if sees_all else (lambda t: auth.personal_fields(t, c, who)),
+        )
+
+    def graph_out(g: dict, fmt: str, name: str):
+        if fmt == "cytoscape":
+            return graph.cytoscape(g)
+        if fmt == "json":
+            return g
+        if fmt == "graphml":
+            return Response(
+                graph.graphml(g),
+                media_type="application/graphml+xml",
+                headers={"Content-Disposition": f'attachment; filename="{name}.graphml"'},
+            )
+        if fmt == "gexf":
+            return Response(
+                graph.gexf(g),
+                media_type="application/xml",
+                headers={"Content-Disposition": f'attachment; filename="{name}.gexf"'},
+            )
+        raise HTTPException(422, "format must be cytoscape, json, graphml or gexf.")
+
+    @app.get("/api/v1/graph/model", dependencies=need(auth.READ), tags=["model"])
+    def graph_model_view(s: Svc, c: Cfg, who: Who, format: str = "cytoscape"):
+        """The model view: one node per entity type with how many are held (``count``), one edge
+        per kind of reference between types with how many there are. ``format``: cytoscape
+        (Cytoscape.js and Cytoscape desktop JSON), json, graphml (yEd, Gephi, Cytoscape) or gexf
+        (Gephi)."""
+        return graph_out(graph.model(graph_model(s, c, who)), format, "veromesh-model")
+
+    @app.get("/api/v1/graph", dependencies=need(auth.READ), tags=["model"])
+    def graph_entities(
+        s: Svc,
+        c: Cfg,
+        who: Who,
+        type: str | None = None,
+        domain: str | None = None,
+        focus: str | None = None,
+        depth: Annotated[int, Query(ge=0, le=graph.MAX_DEPTH)] = 1,
+        limit: Annotated[int, Query(ge=1, le=graph.MAX_LIMIT)] = 2000,
+        format: str = "cytoscape",
+    ):
+        """The model's entities as a graph: nodes are entities (name, type, attestation status,
+        findings), edges the references between them. ``focus`` (``type/id``, e.g.
+        ``systems/Erp``) gives that entity's neighbourhood ``depth`` steps out (each node says how
+        many neighbours it has that are not shown: ``more``); ``type`` (comma-separated) and
+        ``domain`` (a domain's types, e.g. ``systems``) narrow it; at most ``limit`` nodes
+        (``truncated`` says when more were left out). Need to know applies: personal fields and the
+        references held in them are left out for callers without the need. ``format`` as for
+        ``/api/v1/graph/model``."""
+        types = None
+        if type:
+            types = [t.strip() for t in type.split(",") if t.strip()]
+            bad = [t for t in types if t not in graph.node_types()]
+            if bad:
+                raise HTTPException(422, f"Unknown or non-node types: {', '.join(bad)}.")
+        if domain:
+            ds = domains.current(s.store)
+            if domain not in ds:
+                raise HTTPException(404, f"No domain '{domain}'.")
+            dtypes = [t for t in (ds[domain].get("fields") or {}) if t in graph.node_types()]
+            types = [t for t in (types or dtypes) if t in dtypes]
+        key = None
+        if focus:
+            t, _, rid = focus.partition("/")
+            if t not in graph.node_types() or not rid:
+                raise HTTPException(422, "focus is type/id, e.g. systems/Erp.")
+            key = (t, rid)
+        try:
+            g = graph.entities(graph_model(s, c, who), types=types, focus=key, depth=depth, limit=limit)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return graph_out(g, format, "veromesh-graph")
+
+    @app.get("/api/v1/graph/palette", dependencies=need(auth.READ), tags=["model"])
+    def graph_palette() -> dict:
+        """The Model map's colours (per entity type, per attestation status, background, edges,
+        text) and each type's shape. Administrators set the colours (Administration > Model map)."""
+        return graph.palette(usage_of(app).store)
+
+    @app.put("/api/v1/graph/palette", dependencies=need(auth.ADMIN), tags=["model"])
+    def graph_palette_put(who: Who, dl: Log, body: Annotated[dict, Body()]) -> dict:
+        """Change the Model map's colours (only what is given; ``{"reset": true}`` goes back to
+        VeroMesh's palette). Colours are #RRGGBB. On the decision log."""
+        store = usage_of(app).store
+        if body == {"reset": True}:
+            store.put_setting(graph.PALETTE_SETTING, {})
+            change = {"reset": True}
+        else:
+            try:
+                change = graph.check_palette(body)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            stored = store.setting(graph.PALETTE_SETTING) or {}
+            merged = {**stored, **change}
+            for k in ("types", "attestation"):
+                if k in change:
+                    merged[k] = {**(stored.get(k) or {}), **change[k]}
+            store.put_setting(graph.PALETTE_SETTING, merged)
+        dl.append(
+            {
+                "kind": "configuration",
+                "setting": graph.PALETTE_SETTING,
+                "value": change,
+                "outcome": "changed",
+                "subject": who.subject,
+            }
+        )
+        return graph.palette(store)
 
     @app.get("/api/v1/matching", dependencies=need(auth.STEWARD), tags=["systems"])
     def matching_overview(s: Svc) -> dict:

@@ -35,6 +35,16 @@ The model describes how your organization works, in terms an AI agent can check:
 
 To write: one worked example (an agent asking to approve an invoice) traced through the model.
 
+## Seeing the model: the Model map
+
+The steward screen's **Model map** tab draws the model, in three views:
+
+- **Model:** each kind of entity, with how many are held, and an arrow for each way one kind refers to another (hover an arrow for its name and count). Click a kind to see it; *Show one of these and its neighbours* opens the entity view.
+- **Entity:** one entity and what it is connected to, a chosen number of steps out. Each kind of entity has its own colour and shape. The border shows whether its facts are attested (green), unconfirmed (amber), or disputed or expired (red); ⚠ and a number count the findings that name it; +n means it has neighbours not shown yet: double-click it to open them. Click any entity to see its details on the right, and *Centre the map here* to start again from it.
+- **Organization:** many entities at once (all kinds, or the kinds you tick), drawn on the graphics card, so tens of thousands stay smooth. Double-click an entity to open it in the entity view.
+
+**Download** saves what is on the map for Cytoscape desktop, yEd or Gephi. You see, and download, only what you are allowed to see: people's personal details, and the reporting lines held in them, are left out unless you have the need.
+
 ## Sources, the effective model and conflicts
 
 Every fact comes from a **source** (Workday, Entra ID, the CMDB, a workbook, a steward's correction). When sources disagree, precedence decides which value VeroMesh uses (the **effective model**) and the disagreement is listed as a **conflict** for the owner to resolve. Nothing is silently overwritten, and the model can be read as it stood on any past date.

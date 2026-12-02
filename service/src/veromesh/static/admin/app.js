@@ -591,9 +591,54 @@ function wireLineage() {
   });
 }
 
+// ------------------------------------------------------------------ Model map colours
+
+const PALETTE_MAP = [["background", "Background"], ["edge", "Arrows"], ["text", "Text"]];
+
+function swatch(group, key, label, value) {
+  const l = el("label", "swatch-field");
+  const i = el("input");
+  i.type = "color";
+  i.value = value;
+  i.dataset.group = group;
+  i.dataset.key = key;
+  const hex = el("code", null, value.toUpperCase());
+  i.addEventListener("input", () => { hex.textContent = i.value.toUpperCase(); });
+  l.append(i, el("span", null, label), hex);
+  return l;
+}
+
+async function showPalette() {
+  try {
+    const [p, model] = await Promise.all([api("/api/v1/graph/palette"), api("/api/v1/graph/model?format=json")]);
+    const names = Object.fromEntries(model.nodes.map((n) => [n.id, n.label]));
+    $("#p-types").replaceChildren(...Object.entries(p.types).map(([t, c]) => swatch("types", t, `${names[t] || t} (${p.shapes[t] || "ellipse"})`, c)));
+    $("#p-attestation").replaceChildren(...Object.entries(p.attestation).map(([s, c]) => swatch("attestation", s, s, c)));
+    $("#p-map").replaceChildren(...PALETTE_MAP.map(([k, label]) => swatch("map", k, label, p[k])));
+  } catch (e) { say(e.message, "error"); }
+}
+
+function wirePalette() {
+  $("#palette-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const body = { types: {}, attestation: {} };
+    document.querySelectorAll("#palette-form input[type=color]").forEach((i) => {
+      const v = i.value.toUpperCase();
+      if (i.dataset.group === "map") body[i.dataset.key] = v;
+      else body[i.dataset.group][i.dataset.key] = v;
+    });
+    try { await api("/api/v1/graph/palette", { method: "PUT", body }); say("Model map colours saved; they are on the decision log.", "ok"); showPalette(); }
+    catch (e) { say(e.message, "error"); }
+  });
+  $("#p-reset").addEventListener("click", async () => {
+    try { await api("/api/v1/graph/palette", { method: "PUT", body: { reset: true } }); say("The Model map is back to VeroMesh's palette.", "ok"); showPalette(); }
+    catch (e) { say(e.message, "error"); }
+  });
+}
+
 // ------------------------------------------------------------------ tabs and start
 
-const SHOW = { licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, lineage: showLineage, governance: showGovernance };
+const SHOW = { licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, lineage: showLineage, governance: showGovernance, mapcolours: showPalette };
 
 function openTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
@@ -626,6 +671,7 @@ async function start() {
     wireGateway();
     wireLineage();
     wireGovernance();
+    wirePalette();
     licenceBanner();
     openTab(SHOW[location.hash.slice(1)] ? location.hash.slice(1) : "licence");
   } catch (e) {
