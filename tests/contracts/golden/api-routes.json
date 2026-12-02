@@ -263,6 +263,35 @@
       "200"
     ]
   },
+  "GET /api/v1/graph": {
+    "params": [
+      "depth? (query)",
+      "domain? (query)",
+      "focus? (query)",
+      "format? (query)",
+      "limit? (query)",
+      "type? (query)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "GET /api/v1/graph/model": {
+    "params": [
+      "format? (query)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "GET /api/v1/graph/palette": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
   "GET /api/v1/impact/data-products": {
     "params": [
       "urn (query)"
@@ -1107,6 +1136,16 @@
     ]
   },
   "PUT /api/v1/governance/settings": {
+    "body": {
+      "application/json": "object"
+    },
+    "params": [],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "PUT /api/v1/graph/palette": {
     "body": {
       "application/json": "object"
     },

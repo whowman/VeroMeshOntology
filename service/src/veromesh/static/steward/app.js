@@ -470,7 +470,7 @@ function suggestionCard(s) {
 
 // ------------------------------------------------------------------ tabs and start
 
-const SHOW = { inbox: showInbox, facts: showFacts, meetings: showMeetings, log: showLog, measures: showMeasures, sources: showSources, coverage: showCoverage };
+const SHOW = { inbox: showInbox, facts: showFacts, meetings: showMeetings, log: showLog, measures: showMeasures, sources: showSources, coverage: showCoverage, map: () => VMMap.show() };
 
 function openTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));

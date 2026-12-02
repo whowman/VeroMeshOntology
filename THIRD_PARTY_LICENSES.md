@@ -49,6 +49,20 @@ For encryption in transit (`deploy/mesh/`), from their own charts at the version
 | scramp (for pg8000) | MIT-0 |
 | tzdata | Apache-2.0 |
 
+## Browser libraries (steward screen's Model map)
+
+Bundled into one file, `service/src/veromesh/static/common/vendor/graph.min.js`, served by the service itself: nothing is fetched from the internet. Built from `service/vendor/graph/` (`package.json` and `package-lock.json` pin the versions; `build.sh` rebuilds it and fails if any bundled package is not MIT). Each package's licence text is in `graph.LICENSES.txt` next to the bundle, and its copyright notices are kept in the bundle itself.
+
+| Package | Version | License | Use |
+| --- | --- | --- | --- |
+| cytoscape (Cytoscape.js) | 3.35.0 | MIT | Model view and entity view |
+| cytoscape-fcose, cose-base, layout-base | 2.2.0 | MIT | Force-directed layout for Cytoscape.js |
+| sigma (Sigma.js) | 3.0.3 | MIT | Organization view (WebGL, many entities) |
+| graphology, graphology-layout, graphology-layout-forceatlas2, graphology-utils, graphology-types | 0.26.0 / 0.6.1 / 0.10.1 | MIT | Graph model and layouts for Sigma.js |
+| events, mnemonist, obliterator, pandemonium | per lock file | MIT | Dependencies of the above |
+
+esbuild (MIT) bundles them at build time and is not shipped.
+
 ## Connectors (Python)
 
 | Package | License |

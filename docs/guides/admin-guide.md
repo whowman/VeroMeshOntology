@@ -143,6 +143,10 @@ The rules VeroMesh governs by are set on **Administration > Governance**. Each c
 - **Time zone:** the calendar people reason in: validity dates, per-day limits, measures periods and the usage report's month.
 - **Owners' attestations:** the business days owners have to object to what a steward recorded for them in a meeting (default five; more than the reminder on Notices), how many days owners are told of a decision waiting for them (default 14), and how often each kind of fact must be attested again before the decision check stops relying on it (authorities and co-approvals 90 days; people, roles and who owns or stewards something 180; AI use cases and everything else 365). **Owners' rules as shipped** fills in the defaults.
 
+# Model map colours
+
+The steward screen's Model map colours each entity type, the border that shows whether an entity's facts are attested, and its background, arrows and text. It starts in VeroMesh's palette. Change any of them on **Administration > Model map** (colour pickers; **Back to VeroMesh's palette** undoes every change). Each type also has its own shape, so the map stays readable for people who do not tell colours apart. Every change is on the decision log. Over the API: `GET`/`PUT /api/v1/graph/palette`.
+
 # Notices to owners
 
 When a steward records in a meeting what owners confirmed (User Guide, *Attesting in meetings*), each owner is told what was recorded and until when they may object, with one reminder. Set it up on **Administration > Notices**:
