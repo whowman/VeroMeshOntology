@@ -102,6 +102,12 @@ python3 scripts/demo-check.py --url http://localhost:8700 --my-email <your sign-
 
 `demo-check.py` checks the install answers and runs a build with the Lineage and Governance pages, loads the worked example as source `demo` (you as Dana, the AP manager, its facts attested as you), and walks through what to demo: the governance settings, the decision check at 800, 7,500 and 5,000,000 USD (allow, consult, refuse), the flows between systems with one finding (the payment gateway declares a flow back to the ERP that lineage does not show), and the lineage roll-up. Each step ends PASS or FAIL. All seven passed on dev on 30 November.
 
+For the Model map's galaxy, `scripts/demo-galaxy.py` loads a generated organization as source `demo-org` (`--domains 40 --people 500` is about 21,000 entities, a few minutes), can set importance for the demo (`--importance demo`: people by span of control, systems by criticality), checks every galaxy call, and prints a walkthrough. `--remove` deletes the generated organization and `--importance reset` puts importance back:
+
+```bash
+python3 scripts/demo-galaxy.py --url http://localhost:8700 --domains 40 --people 500 --importance demo
+```
+
 | What you see | Why | What to do |
 | --- | --- | --- |
 | `Audience api://6a85... is not a supported MSI token audience` | `az` is signed in as Cloud Shell's own identity, again in each new Cloud Shell session | The `az logout` and `az login --use-device-code` lines above; press Enter at the subscription prompt |

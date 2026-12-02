@@ -40,7 +40,17 @@ sys.path.insert(0, str(HERE))
 
 import capacity  # noqa: E402
 import orggen  # noqa: E402
-from veromesh import changesets, coverage, decide, decisions, gcsetup, incremental  # noqa: E402
+from veromesh import (  # noqa: E402
+    changesets,
+    coverage,
+    decide,
+    decisions,
+    findings,
+    galaxy,
+    gcsetup,
+    graph,
+    incremental,
+)
 from veromesh import provenance as P  # noqa: E402
 from veromesh.rdf_store import make_store  # noqa: E402
 
@@ -177,6 +187,16 @@ def run(
         "coverage_s": timed(lambda: coverage.inventory(store, BASE), repeat)[0],
         "resync_s": timed(resync, 1)[0],
     }
+    # The Model map's galaxy: the inputs it reads (the effective model, attestations, findings),
+    # then the layout of every entity, as the service builds it after an edit.
+    inputs_s, (resolved, atts, found) = timed(
+        lambda: (*P._current(store), findings.findings(store, BASE)["findings"]), 1
+    )
+    galaxy_s, g = timed(
+        lambda: galaxy.build(graph.Model(resolved, atts, found), galaxy.settings(None), "b", "b"), 1
+    )
+    results["galaxy_inputs_s"] = inputs_s
+    results["galaxy_layout_s"] = galaxy_s
     outcome = check()["outcome"]
     runs, growth = [], []
     if concurrency:
@@ -218,6 +238,12 @@ def run(
         "store": store_spec.split(":")[0],
         "checkOutcome": outcome,
         "timings": results,
+        "galaxy": {
+            "entities": g.count,
+            "references": int(g.ix.src.size),
+            "systems": len(g.header["systems"]),
+            "mb": round(len(g.packed) / 1e6, 1),
+        },
     }
 
 
