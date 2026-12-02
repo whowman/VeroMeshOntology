@@ -46,8 +46,25 @@ def creds(monkeypatch):
 
 
 @pytest.fixture
-def company():
+def company(monkeypatch):
     truth = harness_truth.generate("healthcare", 300, 7)
+    # The simulated company keeps its own calendar: it starts on a fixed date and moves when a
+    # test advances its clock. VeroMesh and the Workday connector decide what is in force today,
+    # so they follow the company's calendar rather than the machine's; otherwise an
+    # effective-dated change counts, or not, depending on the day the tests run.
+    from datetime import date
+
+    from veromesh import clock
+
+    from veromesh_connectors.plugins import workday
+
+    class CompanyDate(date):
+        @classmethod
+        def today(cls):
+            return truth.today
+
+    monkeypatch.setattr(clock, "today", lambda: truth.today)
+    monkeypatch.setattr(workday, "date", CompanyDate)
     return truth, TestClient(harness_app.create_app(truth))
 
 
@@ -80,6 +97,10 @@ def test_everyone_working_is_loaded_and_agents_act_for_their_principals(http, co
 def test_a_month_of_changes_through_both_feeds(http, company, tmp_path):
     truth, h = company
     load(http, h)
+    # As in a real install: Workday is the HR system, Entra the identity system, so Workday's
+    # reporting lines outrank Entra's (a tie would let whichever feed ran last decide).
+    for name, cat in (("workday", "hr"), ("entra", "iam")):
+        assert http.put(f"/api/v1/sources/{name}", json={"category": cat}).status_code == 200
     state = tmp_path / "entra.json"
     entra = [*API, "entra", "changes", *GRAPH, "--role-group-prefix", "SG-", "--state", str(state)]
     assert main(entra, http=http, source_http=h) == 0  # records the position
