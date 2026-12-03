@@ -258,6 +258,8 @@ const VMGalaxy = (() => {
     let a = Math.PI / 2;
     for (let t = 0; t < 16; t++) { width[t] = (typeShare[t] / total) * Math.PI * 2; start[t] = a; a += width[t]; }
     const reach = new Float64Array(16);
+    // How large planets are drawn here (as sizeK), so a type's name clears their edge, not their centre.
+    const k = Math.min(4, Math.max(1, Math.sqrt((Math.PI * R1 * R1) / Math.max(shown, 1)) / 4));
     for (let i = 0; i < n; i++) {
       const t = s.type[i], sd = s.seed[i];
       // A sliver between types (at most about a degree), so the circle closes even when one
@@ -274,7 +276,8 @@ const VMGalaxy = (() => {
       pos[3 * i] = r * Math.cos(ang);
       pos[3 * i + 1] = r * Math.sin(ang);
       pos[3 * i + 2] = 0;
-      if (vis[i] > 0 && r > reach[t]) reach[t] = r;
+      const edge = r + s.size[i] * k * 1.3;
+      if (vis[i] > 0 && edge > reach[t]) reach[t] = edge;
     }
     if (s.center >= 0) { pos[3 * s.center] = 0; pos[3 * s.center + 1] = 0; }
     s.sectors = Array.from(counts, (c, t) => (c ? { t, from: start[t], width: width[t], count: c, reach: reach[t] } : null)).filter(Boolean);
@@ -473,7 +476,7 @@ const VMGalaxy = (() => {
     if (s.mode === "solar") {
       let reach = s.R.edges[1];
       for (const sec of s.sectors || []) reach = Math.max(reach, sec.reach || 0);
-      return reach * 1.18;
+      return reach * 1.38; // room outside the planets for the types' names
     }
     let e = 10;
     for (const sy of s.header.systems) e = Math.max(e, Math.hypot(sy.x, sy.y) + sy.radius);
@@ -656,11 +659,14 @@ const VMGalaxy = (() => {
     });
     for (const sec of s.sectors || []) {
       const a = sec.from + sec.width / 2;
-      const r = (sec.reach || s.R.R1) + 0.05 * s.R.R1;
+      const r = (sec.reach || s.R.R1) + 0.03 * s.R.R1;
       const q = P(Math.cos(a) * r, Math.sin(a) * r, 0, 1);
       if (!q || sec.width < 0.06) continue;
       const t = `${typeLabel(s.header.types[sec.t])} · ${num(sec.count)}`;
-      put("sys", t, q[0], q[1], t.length * 7.4, 18, "translate(-50%, -50%)");
+      // Anchored by its inner edge, so the name runs outward from the circle, clear of the planets.
+      const w = t.length * 7.4, h = 18;
+      const cx = q[0] + (w / 2) * Math.cos(a), cy = q[1] - (h / 2) * Math.sin(a);
+      put("sys", t, cx, cy + h / 2, w, h);
     }
     const pos = s.posS;
     const list = s.shown || null;
