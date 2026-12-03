@@ -60,6 +60,7 @@ def test_the_starting_values_come_from_the_install(service):
             "ownershipFields": 180,
             "authorities": 90,
             "co-approvals": 90,
+            "access-exceptions": 90,
             "people": 180,
             "roles": 180,
             "ai-use-cases": 365,

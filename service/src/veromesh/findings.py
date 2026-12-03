@@ -470,6 +470,30 @@ def _compute(store: RDFStore) -> list[dict]:
             key=(m["from"], m["to"]),
         )
 
+    # Access beyond a person's roles with no current reason (issue #150): for the system's owner.
+    from . import access as AX
+    from . import clock
+
+    for x in AX.unexplained(resolved, clock.today()):
+        sysr = resolved.get(("systems", x["system"]))
+        claim = (resolved[("people", x["person"])].winners or {}).get(AX.HAS)
+        expired = x["status"] == "expired"
+        add(
+            "access-beyond-role",
+            "medium",
+            {"type": "people", "id": x["person"]},
+            f"{x['personName']} can access {x['name']}, which none of the roles they fill needs, "
+            + (
+                f"and the exception that explained it ended on {x['exception']['until']}."
+                if expired
+                else "with no recorded reason (an access exception)."
+            ),
+            source=claim.source if claim else None,
+            owner_role=(sysr.values.get("businessOwner") if sysr else None),
+            about={"system": x["system"], "expired": expired},
+            key=(x["system"],),
+        )
+
     from . import matching as MA
 
     for cand in MA.candidates(resolved, MA.decisions(store)):

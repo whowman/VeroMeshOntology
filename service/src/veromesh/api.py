@@ -26,6 +26,7 @@ from starlette.routing import Route
 
 from . import (
     __version__,
+    access,
     auth,
     branding,
     catalog,
@@ -980,6 +981,18 @@ def create_app(
         return Response(
             text, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}.{ext}"'}
         )
+
+    @app.get("/api/v1/people/{pid}/access", dependencies=need(auth.READ), tags=["people"])
+    def person_access(s: Svc, pid: str) -> dict:
+        """What the person can access (from the identity system): the systems that come with the
+        roles they fill (and which roles), the systems beyond them, each with the access exception
+        that explains it or ``unexplained`` / ``expired`` (a finding for the system's owner), and
+        what their roles need that they have not been given."""
+        resolved, _ = prov._current(s.store)
+        got = access.of_person(resolved, pid, clock.today())
+        if got is None:
+            raise HTTPException(404, f"No person {pid}.")
+        return got
 
     @app.post("/api/v1/import/standards", dependencies=need(auth.STEWARD_OR_CONNECTOR), tags=["standards"])
     async def import_standards(

@@ -430,6 +430,7 @@ const CADENCE = [
   ["ownershipFields", "Who owns or stewards something"],
   ["authorities", "Authorities and their limits"],
   ["co-approvals", "Co-approvals"],
+  ["access-exceptions", "Access exceptions"],
   ["people", "People"],
   ["roles", "Roles"],
   ["ai-use-cases", "AI use cases"],

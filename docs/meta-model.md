@@ -63,8 +63,8 @@ The two thick arrows make the model organizational rather than semantic: **acts 
 | Policy, Regulation | An internal rule or external law | name, jurisdiction, what it bounds | GRC / policy library |
 | Business capability | What the organization can do | owner, objectives served, parent capability, processes, the applications that support it, data produced and consumed | Enterprise architecture tools |
 | Process | A business process realizing a capability | owner, systems it runs on | Process repository |
-| Person | A human filling roles; principal for agents | name, employee ID, email, roles, reporting line, nothing else | HR, identity |
-| Role | A job role or position; ownership attaches here | name, who fills it, authority held | HR |
+| Person | A human filling roles; principal for agents | name, employee ID, email, roles, reporting line, department, cost centre, the systems they can access, nothing else | HR, identity |
+| Role | A job role or position; ownership attaches here | name, who fills it, authority held, the systems anyone filling it needs | HR |
 | Delegated authority | A grant to decide or act | holder, actions covered, capability scope, limit and currency (or a limit of another kind: percent, grade steps, headcount), scope over whom (reporting line, department, cost centre), co-approval tiers and approval chain steps, validity dates, delegated by (person, role or policy), parent grant | ERP approval matrix, HR business processes (Workday), credentialing, credit authority |
 | AI agent | Software that acts for exactly one person | principal, authority held, actions performed, data consumed, system, sign-in client ID | Agent registry, identity provider |
 | Action | A type of consequential action | process, KPIs and capabilities affected, materiality thresholds | Process owners |
@@ -73,7 +73,7 @@ The two thick arrows make the model organizational rather than semantic: **acts 
 | System instance | One running instance of a system: its production, test or disaster-recovery environment | the system, environment, CMDB ID, technical owner, criticality, lifecycle, catalog platforms | CMDB, owners |
 | Approved AI use case (governance) | A governance board's decision that an AI use may run. Outside the 12 core types: it records a board decision about agents, not a new kind of authority | approving board (a role), status (approved, conditional, suspended, retired), agents covered, actions allowed, approved on, review by, conditions | AI review board register or minutes (source category `governance`) |
 
-Four supporting types: **Impact** (attaches a materiality threshold to "action affects KPI"), **Co-approval** (a further sign-off above an amount or value, or a step of an approval chain: by a role, or by the manager or manager's manager of the person the action is about), **Business data element** (a business-level data item) and **Column binding** (a DataHub column holds a data element; one per column, kept per source so it can be attested or disputed like any fact).
+Five supporting types: **Access exception** (a person's access to a system beyond what the roles they fill need, with its reason, who approved it and until when; added 3 December 2026, issue #150), **Impact** (attaches a materiality threshold to "action affects KPI"), **Co-approval** (a further sign-off above an amount or value, or a step of an approval chain: by a role, or by the manager or manager's manager of the person the action is about), **Business data element** (a business-level data item) and **Column binding** (a DataHub column holds a data element; one per column, kept per source so it can be attested or disputed like any fact).
 
 **Decision criteria** (24 November 2026). Objectives form a cascade (parent objective, level) and carry a priority and the objectives they conflict with, so an agent knows which measure wins when two pull against each other and who settles it: the owner of the nearest common parent objective. KPIs with a health threshold show whether a capability is degraded. The decision check uses both (`service/README.md`, steps 7 and 8).
 
@@ -139,6 +139,10 @@ A flow between two systems is **declared** when the CMDB records it (ServiceNow'
 A **system instance** (its production, test or disaster-recovery environment) has its own technical owner and catalog platforms, usually a platform and instance such as `oracle/fusion_prod`. Its datasets count as its system's: flows stay between systems, so data copied from production to test stays inside the ERP. Two different systems, or instances of two systems, claiming one platform stop the roll-up until one gives it up.
 
 A system with catalog platforms (or an instance with some) counts as reached by lineage even with no flows, so a declared flow from or to it is judged. Where VeroMesh can reach DataHub, the service keeps the catalog's flows current itself: nightly, and soon after DataHub reports a lineage change (`GET /api/v1/catalog/lineage` says when it last ran and what it found; deploy/datahub-actions/README.md).
+
+## Access beyond a person's roles
+
+A person in a role has everything the role has (issue #150, 3 December 2026). A role records the systems anyone filling it needs (`vmo:needsAccessTo`); the identity system records what each person can actually access (`vmo:hasAccessTo`, and the identity system's word wins). What a person can access is shown in two parts: what comes with the roles they fill, and what goes beyond them (`GET /api/v1/people/{id}/access`, and on the Model map). Each system beyond a person's roles needs an **access exception** (`vmo:AccessException`: the system, the reason, the approving role, until when), recorded where access is granted (ranked: identity system, then workbook) and re-attested every 90 days. Access beyond the roles with no current exception (none, or one that has ended) is an `access-beyond-role` finding for the system's business owner. What a person's roles need that the identity system does not show them having is listed too, as access not yet granted.
 
 ## One system, however each source names it
 

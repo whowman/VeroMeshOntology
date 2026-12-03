@@ -140,6 +140,8 @@ vms:PersonShape
     sh:property [ sh:path org:reportsTo ; sh:class vmo:Person ] ;
     sh:property [ sh:path vmo:department ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
     sh:property [ sh:path vmo:costCentre ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path vmo:hasAccessTo ; sh:class vmo:System ] ;
+    sh:property [ sh:path vmo:hasAccessException ; sh:class vmo:AccessException ] ;
     sh:property [ sh:path vmo:employeeId ; sh:minCount 1 ; sh:severity sh:Warning ;
                   sh:message "Person has no employee ID, so matching across HR and identity systems is unreliable." ] .
 
@@ -147,6 +149,7 @@ vms:RoleShape
     a sh:NodeShape ;
     sh:targetClass vmo:Role ;
     sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:message "A role needs a name." ] ;
+    sh:property [ sh:path vmo:needsAccessTo ; sh:class vmo:System ] ;
     sh:property [ sh:path [ sh:inversePath vmo:fills ] ; sh:minCount 1 ; sh:severity sh:Warning ;
                   sh:message "Nobody currently fills this role, so what it owns has no one to route to." ] .
 
@@ -339,6 +342,18 @@ vms:CoApprovalShape
     sh:property [ sh:path vmo:chainStep ; sh:or ( [ sh:datatype xsd:decimal ] [ sh:datatype xsd:integer ] ) ; sh:maxCount 1 ] ;
     sh:property [ sh:path [ sh:inversePath vmo:requiresCoApproval ] ; sh:minCount 1 ;
                   sh:message "A co-approval must belong to an authority." ] .
+
+vms:AccessExceptionShape
+    a sh:NodeShape ;
+    sh:targetClass vmo:AccessException ;
+    sh:property [ sh:path vmo:exceptionSystem ; sh:class vmo:System ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "An access exception names exactly one system." ] ;
+    sh:property [ sh:path vmo:exceptionReason ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "An access exception needs its reason." ] ;
+    sh:property [ sh:path vmo:exceptionApprovedBy ; sh:class vmo:Role ; sh:maxCount 1 ] ;
+    sh:property [ sh:path vmo:exceptionUntil ; sh:datatype xsd:date ; sh:maxCount 1 ] ;
+    sh:property [ sh:path [ sh:inversePath vmo:hasAccessException ] ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "An access exception belongs to exactly one person." ] .
 
 # --- Agents and data ---------------------------------------------------------
 

@@ -506,6 +506,15 @@
       "200"
     ]
   },
+  "GET /api/v1/people/{pid}/access": {
+    "params": [
+      "pid (path)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
   "GET /api/v1/proposals": {
     "params": [
       "id? (query)",

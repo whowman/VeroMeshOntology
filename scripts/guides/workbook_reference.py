@@ -27,7 +27,7 @@ PACKS = [
     (
         "Organization",
         "who does what: usually from HR and the operating model",
-        ["objectives", "kpis", "capabilities", "processes", "roles", "people"],
+        ["objectives", "kpis", "capabilities", "processes", "roles", "people", "access-exceptions"],
     ),
     (
         "Governance",

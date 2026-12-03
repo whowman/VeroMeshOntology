@@ -140,6 +140,11 @@ vmo:CoApproval
     rdfs:label "Co-approval" ;
     skos:definition "A second sign-off an authority requires above an amount, from whoever fills the approver role, e.g. 'co-approval by the financial controller above 25,000 USD'. An authority can have several tiers." .
 
+vmo:AccessException
+    a owl:Class ;
+    rdfs:label "Access exception" ;
+    skos:definition "A person's access to a system beyond what the roles they fill need, with the reason, who approved it and until when. Access beyond a person's roles with no current exception is a finding." .
+
 vmo:AIUseCase
     a owl:Class ;
     rdfs:label "Approved AI use case" ;
@@ -305,6 +310,54 @@ vmo:steward
     rdfs:range vmo:Role .
 
 ## People and authority
+
+vmo:needsAccessTo
+    a owl:ObjectProperty ;
+    rdfs:label "needs access to" ;
+    rdfs:domain vmo:Role ;
+    rdfs:range vmo:System ;
+    skos:definition "A system anyone filling the role needs access to. A person in a role has everything the role has." .
+
+vmo:hasAccessTo
+    a owl:ObjectProperty ;
+    rdfs:label "has access to" ;
+    rdfs:domain vmo:Person ;
+    rdfs:range vmo:System ;
+    skos:definition "A system the person can access, as the identity system reports it. What goes beyond the roles they fill needs an access exception." .
+
+vmo:hasAccessException
+    a owl:ObjectProperty ;
+    rdfs:label "has access exception" ;
+    rdfs:domain vmo:Person ;
+    rdfs:range vmo:AccessException .
+
+vmo:exceptionSystem
+    a owl:ObjectProperty ;
+    rdfs:label "exception system" ;
+    rdfs:domain vmo:AccessException ;
+    rdfs:range vmo:System ;
+    skos:definition "The system the exception allows access to." .
+
+vmo:exceptionReason
+    a owl:DatatypeProperty ;
+    rdfs:label "exception reason" ;
+    rdfs:domain vmo:AccessException ;
+    rdfs:range xsd:string ;
+    skos:definition "Why the person needs access beyond their roles, e.g. 'covering the treasury analyst's leave'." .
+
+vmo:exceptionApprovedBy
+    a owl:ObjectProperty ;
+    rdfs:label "exception approved by" ;
+    rdfs:domain vmo:AccessException ;
+    rdfs:range vmo:Role ;
+    skos:definition "The role whose holder approved the exception, e.g. the system's business owner." .
+
+vmo:exceptionUntil
+    a owl:DatatypeProperty ;
+    rdfs:label "exception until" ;
+    rdfs:domain vmo:AccessException ;
+    rdfs:range xsd:date ;
+    skos:definition "The last day the exception holds; after it, the access needs a new reason." .
 
 vmo:fills
     a owl:ObjectProperty ;
