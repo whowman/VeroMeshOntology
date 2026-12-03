@@ -111,3 +111,97 @@ async function licenceBanner() {
 const num = (n) => (n === null || n === undefined ? "–" : Number(n).toLocaleString());
 const count = (n, one, many) => `${num(n)} ${Number(n) === 1 ? one : many}`;
 const when = (iso) => { try { return new Date(iso).toLocaleString(); } catch { return iso; } };
+
+// ------------------------------------------------------------------ help
+
+/* Help for every panel: a ? button at the top right of each panel (and the ? key) opens that
+   panel's help page (/help/#<screen>-<tab>) in a drawer beside it. Field descriptions come from
+   the model's schema (GET /api/v1/graph/fields) and show on hover wherever a field is named. */
+const VMHelp = (() => {
+  let doc = null;
+  let fields = null;
+  let loading = null;
+  const screen = () => (document.body.dataset.page || "").replace(/\//g, "");
+
+  async function helpDoc() {
+    if (!doc) {
+      const r = await fetch("/help/");
+      if (!r.ok) throw new Error(`Help did not load (${r.status}).`);
+      doc = new DOMParser().parseFromString(await r.text(), "text/html");
+    }
+    return doc;
+  }
+
+  function drawer() {
+    let d = $("#help-drawer");
+    if (d) return d;
+    d = el("aside", "help-drawer");
+    d.id = "help-drawer";
+    d.setAttribute("aria-label", "Help");
+    d.hidden = true;
+    const head = el("div", "help-head");
+    const link = el("a", "help-page-link", "Open as a page");
+    link.target = "_blank";
+    link.rel = "noopener";
+    const close = el("button", "link", "×");
+    close.type = "button";
+    close.title = "Close help (Esc)";
+    close.setAttribute("aria-label", "Close help");
+    close.addEventListener("click", () => { d.hidden = true; });
+    head.append(link, close);
+    d.append(head, el("div", "help-body"));
+    document.body.append(d);
+    return d;
+  }
+
+  async function open(id) {
+    const d = drawer();
+    const body = d.querySelector(".help-body");
+    d.querySelector(".help-page-link").href = `/help/#${id}`;
+    d.hidden = false;
+    try {
+      const page = (await helpDoc()).getElementById(id) || (await helpDoc()).getElementById("start");
+      body.replaceChildren(document.importNode(page, true));
+    } catch (e) { body.replaceChildren(el("p", "meta", e.message)); }
+  }
+
+  function current() {
+    const tab = document.querySelector("section.tab:not([hidden])");
+    return tab ? `${screen()}-${tab.id.replace(/^tab-/, "")}` : "start";
+  }
+
+  function init() {
+    for (const tab of document.querySelectorAll("section.tab")) {
+      const id = `${screen()}-${tab.id.replace(/^tab-/, "")}`;
+      const b = el("button", "help-btn", "?");
+      b.type = "button";
+      b.title = "Help for this panel: what it shows and what each control does";
+      b.setAttribute("aria-label", "Help for this panel");
+      b.addEventListener("click", () => open(id));
+      tab.prepend(b);
+    }
+    document.addEventListener("keydown", (e) => {
+      const typing = /^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || "") || (e.target && e.target.isContentEditable);
+      if (e.key === "Escape" && $("#help-drawer") && !$("#help-drawer").hidden) $("#help-drawer").hidden = true;
+      else if (e.key === "?" && !typing && !e.ctrlKey && !e.metaKey) { e.preventDefault(); open(current()); }
+    });
+  }
+
+  // The model's types and fields with their descriptions, fetched once (need to know applied).
+  function load() {
+    if (!loading) loading = api("/api/v1/graph/fields").then((f) => { fields = f; return f; }).catch(() => { fields = {}; return fields; });
+    return loading;
+  }
+
+  const typeHelp = (t) => (fields && fields[t] && fields[t].help) || "";
+  function field(t, f) {
+    const all = fields && fields[t] ? fields[t].fields : [];
+    return all.find((x) => x.field === f || x.label === f) || null;
+  }
+  const fieldHelp = (t, f) => { const x = field(t, f); return x ? x.help : ""; };
+  const fieldLabel = (t, f) => { const x = field(t, f); return x ? x.label : f; };
+
+  return { init, open, load, typeHelp, fieldHelp, fieldLabel, get fields() { return fields; } };
+})();
+
+if (document.querySelector("section.tab")) VMHelp.init();

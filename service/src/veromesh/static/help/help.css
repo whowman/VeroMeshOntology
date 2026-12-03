@@ -1,0 +1,17 @@
+/* VeroMesh help pages: contents on the left, one panel's page at a time on the right. */
+main.help { max-width: 1080px; }
+.help { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 32px; padding-top: 24px; line-height: 1.6; }
+.help-contents { position: sticky; top: 16px; align-self: start; font-size: 14px; }
+.help-contents h2 { font-size: 12px; color: var(--text2); text-transform: uppercase; letter-spacing: .06em; margin: 18px 0 6px; }
+.help-contents ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.help-contents a { color: var(--text2); text-decoration: none; }
+.help-contents a:hover, .help-contents a.on { color: var(--teal); }
+.help-page { padding: 4px 0 28px; border-bottom: 1px solid var(--line); margin-bottom: 24px; }
+.help-page h1 { font-size: 24px; margin: 0 0 12px; }
+.help-page h2 { font-size: 15px; color: var(--text2); margin: 20px 0 8px; }
+.help-page li { margin: 5px 0; }
+.help-page:target { scroll-margin-top: 16px; }
+.help-words { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; }
+.help-words dt { color: var(--teal); font-weight: 600; }
+.help-words dd { margin: 0; }
+@media (max-width: 800px) { .help { grid-template-columns: 1fr; } .help-contents { position: static; } }
