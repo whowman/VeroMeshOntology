@@ -946,6 +946,18 @@
       "422"
     ]
   },
+  "POST /api/v1/import/standards": {
+    "params": [
+      "format? (query)",
+      "preview? (query)",
+      "skosAs? (query)",
+      "source (query)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
   "POST /api/v1/matching/decisions": {
     "body": {
       "application/json": "object"
