@@ -389,22 +389,25 @@ PALETTE_SETTING = "graph-palette"
 # each type also has its own shape, so types sharing a colour stay apart. Administrators can
 # set any colour (Administration > Model map).
 DEFAULT_PALETTE = {
+    # Fifteen types from VeroMesh's five hues: each family keeps its hue (people teal, operations
+    # deep teal, AI purple, data amber, systems grey, governance red, strategy light) and its
+    # members differ in lightness, so no two types are closer than about 16 (CIE76) apart.
     "types": {
         "people": "#4ECBA0",
-        "roles": "#2A9E75",
-        "agents": "#5DDCB0",
-        "objectives": "#E8EAF0",
-        "kpis": "#8B90A0",
-        "capabilities": "#E8A84A",
-        "processes": "#E8A84A",
-        "actions": "#8B90A0",
+        "roles": "#A6EBD2",
+        "capabilities": "#2A9E75",
+        "processes": "#17664B",
+        "actions": "#6E8F82",
+        "agents": "#7B72E9",
+        "ai-use-cases": "#B7B1F6",
+        "data-products": "#E8A84A",
+        "data-elements": "#F5D9A8",
+        "systems": "#8B90A0",
+        "system-instances": "#555A6A",
         "policies": "#E8604A",
-        "authorities": "#E8604A",
-        "ai-use-cases": "#7B72E9",
-        "data-products": "#7B72E9",
-        "data-elements": "#7B72E9",
-        "systems": "#7B72E9",
-        "system-instances": "#7B72E9",
+        "authorities": "#9E3A2A",
+        "objectives": "#E8EAF0",
+        "kpis": "#A39A3A",
     },
     "attestation": {
         "attested": "#4ECBA0",

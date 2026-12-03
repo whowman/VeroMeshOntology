@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VeroMesh · Help</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/steward/app.css">
+<link rel="stylesheet" href="/help/help.css">
+</head>
+<body data-page="/help/">
+<header class="top">
+  <img class="logo" src="/brand/logos/veromesh-landscape.svg" alt="VeroMesh" onerror="this.replaceWith(document.createTextNode('VeroMesh'))">
+  <span class="product">Help</span>
+  <span class="spacer"></span>
+  <a href="/steward/" class="nav-link">Steward screen</a>
+  <a href="/admin/" class="nav-link">Administration</a>
+</header>
+
+<!-- One section per panel of the steward screen and Administration. Each is a help page of its
+     own: /help/#<id>, and the panel's ? button opens it beside the panel. Keep the ids: the
+     screens and the tests use them (steward-<tab>, admin-<tab>). -->
+<main class="help">
+  <nav class="help-contents" aria-label="Help contents">
+    <h2>Steward screen</h2>
+    <ul>
+      <li><a href="#start">Getting around</a></li>
+      <li><a href="#steward-inbox">Waiting for you</a></li>
+      <li><a href="#steward-facts">Facts to confirm</a></li>
+      <li><a href="#steward-meetings">Meetings</a></li>
+      <li><a href="#steward-log">Decisions</a></li>
+      <li><a href="#steward-measures">Measures</a></li>
+      <li><a href="#steward-sources">Sources</a></li>
+      <li><a href="#steward-map">Model map</a></li>
+      <li><a href="#steward-coverage">Data elements</a></li>
+    </ul>
+    <h2>Administration</h2>
+    <ul>
+      <li><a href="#admin-licence">Licence</a></li>
+      <li><a href="#admin-usage">Usage</a></li>
+      <li><a href="#admin-notices">Notices</a></li>
+      <li><a href="#admin-gateway">Gateway</a></li>
+      <li><a href="#admin-lineage">Lineage</a></li>
+      <li><a href="#admin-governance">Governance</a></li>
+      <li><a href="#admin-mapcolours">Model map</a></li>
+    </ul>
+    <h2>Words</h2>
+    <ul><li><a href="#words">What the words mean</a></li></ul>
+  </nav>
+
+  <div class="help-pages">
+
+  <section id="start" class="help-page">
+    <h1>Getting around</h1>
+    <p>VeroMesh holds a model of your organization: its people and roles, what they are responsible for, the systems and data they use, and what agents may do on their behalf. Agents ask VeroMesh before they act, and VeroMesh answers from the model.</p>
+    <p>The <b>steward screen</b> is where people keep the model right and answer what agents ask. <b>Administration</b> is where administrators set how VeroMesh runs. Each panel has a <b>?</b> button at its top right that opens its help beside it; press <kbd>?</kbd> on the keyboard (outside a text box) to do the same. Hover any field or button for what it does.</p>
+    <p>You see only what you are allowed to see. People's personal details, and the reporting lines held in them, are left out unless your role needs them, and you cannot search by them either.</p>
+  </section>
+
+  <section id="steward-inbox" class="help-page">
+    <h1>Waiting for you</h1>
+    <p>What agents have asked that needs you, newest first. Each card names the agent, the action, the amount and why it came to you.</p>
+    <ul>
+      <li><b>Your answer:</b> an agent wants to act and the model says its owner must be consulted. <b>Approve</b> lets it go ahead; <b>Reject</b> stops it.</li>
+      <li><b>Above the limit:</b> the action is beyond what the agent may do alone. <b>Approve</b> lets it go ahead this once.</li>
+      <li><b>Allowed:</b> the agent may already go ahead, but you can still <b>Stop</b> it before it is carried out.</li>
+    </ul>
+    <p>Add a <b>note</b> to say why; it goes on the decision log with your answer. <b>Recorded for you in meetings</b> lists what a steward recorded that you confirmed in a meeting. It counts already; confirm it, or object before the window closes and it becomes disputed.</p>
+  </section>
+
+  <section id="steward-facts" class="help-page">
+    <h1>Facts to confirm</h1>
+    <p>Facts in the model nobody has attested yet. Agents may rely only on facts their owner has attested and that are still current, so this list is what stands between an agent and an answer.</p>
+    <ul>
+      <li><b>Act as role:</b> the role you attest in. You can attest only facts that role owns.</li>
+      <li><b>Type:</b> show one kind of entity only.</li>
+      <li>Each card shows the entity, its owner, and each field with where it stands (attested, unconfirmed, disputed or expired). Hover a field for what it means.</li>
+      <li><b>Attest</b> confirms the open fields; <b>Dispute</b> says they are wrong. Add a note to say why.</li>
+    </ul>
+  </section>
+
+  <section id="steward-meetings" class="help-page">
+    <h1>Meetings</h1>
+    <p>Owners can confirm facts in meetings they already hold rather than one at a time on screen.</p>
+    <ol>
+      <li><b>Create</b> the meeting: its name, the day it is held and, if you like, a link to the minutes or recording.</li>
+      <li>Choose who is <b>attending</b>, then <b>Pre-read</b> gives each owner what they will be asked to confirm.</li>
+      <li>In or after the meeting, tick what each owner confirmed and <b>Record what was confirmed</b>.</li>
+    </ol>
+    <p>Each attestation counts at once. Its owner is told what was recorded and may object within the objection window (five business days unless Administration says otherwise); an objection makes it disputed.</p>
+  </section>
+
+  <section id="steward-log" class="help-page">
+    <h1>Decisions</h1>
+    <p>Every decision VeroMesh has made or recorded, newest first: what an agent asked, the answer (allowed, consulted, refused), who answered and where it stands now. Configuration changes are here too.</p>
+    <p>The log is append-only and each entry carries the hash of the one before it. The chip at the top says whether the chain is intact: if anything were changed or removed, it would show.</p>
+  </section>
+
+  <section id="steward-measures" class="help-page">
+    <h1>Measures</h1>
+    <p>How well delegation to agents is working, worked out from the decision log.</p>
+    <ul>
+      <li><b>Decisions:</b> how many, by answer, and how many were carried out.</li>
+      <li><b>Override rate:</b> of all decisions, how many a person overruled (an allowed action stopped, a refusal approved). High means the model's answers are often wrong.</li>
+      <li><b>Consultation precision:</b> of the consultations owners answered, the share they rejected. Low means owners are asked about things they always approve, and the model could let more through.</li>
+      <li><b>Within delegation:</b> the share of decisions within what the agent may do alone, and how many escalations the person it acts for approved.</li>
+    </ul>
+  </section>
+
+  <section id="steward-sources" class="help-page">
+    <h1>Sources</h1>
+    <p>How well each source system keeps the facts it supplies, for each question it decides (who fills a role, who someone reports to). Each gets a fidelity band: <b>high</b>, <b>medium</b> or <b>low</b>, measured over the last 90 days from corrections, lateness, gaps, contradictions and failed loads, or the rating declared for it until there is history.</p>
+    <p>When a source is low, agents relying on it consult its owner instead of going ahead. Fidelity also counts towards each entity's attestation confidence on the Model map.</p>
+  </section>
+
+  <section id="steward-map" class="help-page">
+    <h1>Model map</h1>
+    <p>The model as a picture. Choose how to see it with <b>View</b>:</p>
+    <ul>
+      <li><b>Solar</b> (where it opens): the organization is the sun and every entity a planet in orbit. Its colour is its type, its size its importance, and the closer it orbits the higher its <b>attestation confidence</b>: how much of what is held about it is attested, from sources of good fidelity, with no findings naming it. The rings mark high, good, moderate and low confidence; each type has its own sector. <b>Solar in 3D</b>: the same, with the planets on spheres round the sun to fly around (drag to turn, scroll to zoom, right-drag to move).</li>
+      <li><b>Galaxy</b>: every entity in solar systems around the most important ones. <b>Galaxy in 3D</b>: the same, to fly around.</li>
+      <li><b>Model</b>: the types of entity and how they refer to each other, with how many are held.</li>
+      <li><b>Entity</b>: one entity and its neighbours, a chosen number of steps out.</li>
+    </ul>
+    <h2>Working with it</h2>
+    <ul>
+      <li><b>Click</b> an entity for its details on the right, including its confidence and what it is made of. What is not connected to it fades; click the background to bring it back.</li>
+      <li><b>Right-click</b> an entity (or <b>Put at the centre</b>) to make it the sun, with what it is related to in orbit (from the 3D galaxy, this opens the solar view in 3D). <b>Steps</b> sets how far out. The trail above the map lists the centres you visited; click one to go back. In the model view, right-click a type to see only that type.</li>
+      <li><b>Types</b> shows only the types you choose. With an entity at the centre, only what it is related to of those types is shown.</li>
+      <li><b>Find</b> flies to an entity by name. <b>Query…</b> shows only entities that match a name, a value of one of their fields, their attestation, a confidence range, findings, or nearness to the centre.</li>
+      <li><b>Put the matches at the centre</b> (in the query panel) makes them an <i>aspect</i>, such as all critical systems: the sun takes the query's name, the matches ring it, and what any of them is related to (within <b>Steps</b>) orbits outside, each joined to the member it relates to. The side panel lists the members. The type filters chose the matches; afterwards they choose which related entities show. Above 2,000 matches the members fold into the sun.</li>
+      <li><b>Reset</b> goes back to the start: the whole organization, no filters, nothing selected.</li>
+      <li><b>Download</b> saves what the map shows for Cytoscape, yEd or Gephi, or the whole model in W3C standards: OWL 2 / RDF (Turtle, JSON-LD or RDF/XML) for an ontology editor or knowledge graph, and the vocabulary and capability map as SKOS. Personal details you may not see are left out.</li>
+    </ul>
+    <p>A planet's halo shows whether its facts are attested (green), unconfirmed (amber), or disputed or expired (red). A moon means findings name it; a ring, in the galaxy, that it is the star of its system.</p>
+  </section>
+
+  <section id="steward-coverage" class="help-page">
+    <h1>Data elements</h1>
+    <p>The inventory of data elements (the business facts your data products carry, such as a supplier's bank account) and how complete each one is: defined, owned (an owner and a steward), sourced, classified, bound to columns in the catalog, and attested.</p>
+    <ul>
+      <li><b>Data product:</b> show the elements of one product. <b>Critical only:</b> just the critical elements.</li>
+      <li>The tiles count how far the critical elements are: owned, bound to columns, attested.</li>
+      <li><b>Suggested columns:</b> columns the catalog has tagged with an element, waiting for you to bind them to it or reject the suggestion.</li>
+    </ul>
+  </section>
+
+  <section id="admin-licence" class="help-page">
+    <h1>Licence</h1>
+    <p>The licence VeroMesh issued for this install. It sets the tier the usage report is measured against; it never limits usage. When it ends and its grace period passes, the install goes read-only: nothing new is loaded or changed, while decision checks, the log, attestations and backups keep working.</p>
+    <p>To order or renew, send VeroMesh the <b>install ID</b> and <b>public key</b> shown here; the private key never leaves the install. <b>Load a licence</b> takes the file VeroMesh sends back.</p>
+  </section>
+
+  <section id="admin-usage" class="help-page">
+    <h1>Usage</h1>
+    <p>What this install counts (identities in scope: people and agents) and the signed monthly reports it keeps. Usage over the tier limits nothing.</p>
+    <ul>
+      <li><b>Customer name</b> appears on the reports.</li>
+      <li><b>Send reports by</b>: keep them here, or send them by SMTP, the machine's sendmail, or Microsoft 365, to the addresses in <b>To</b>. The fields for the chosen way appear below it. Passwords and secrets are never typed here; they come from the install's secrets.</li>
+      <li><b>Send a test message</b> checks the mail settings; <b>Count and make reports now</b> does this month's count at once.</li>
+    </ul>
+    <p>The same mail settings send owners' notices.</p>
+  </section>
+
+  <section id="admin-notices" class="help-page">
+    <h1>Notices</h1>
+    <p>How owners are told what needs them.</p>
+    <ul>
+      <li><b>Tell owners by</b>: email, Teams (with email when Teams cannot reach them), Teams only, or nobody (the steward screen only).</li>
+      <li><b>Notices show</b>: the values recorded, or only which facts were recorded.</li>
+      <li><b>Reminder</b>: one reminder after this many business days if the owner has not answered.</li>
+      <li><b>Decisions waiting for owners</b>: whether consulted owners are told when an agent asks; in Teams they can approve or reject on the card.</li>
+    </ul>
+    <p><b>Send due notices now</b> sends what is waiting at once. Every notice sent is on the decision log.</p>
+  </section>
+
+  <section id="admin-gateway" class="help-page">
+    <h1>Gateway</h1>
+    <p>The systems agents act on through VeroMesh. Agents connect to VeroMesh's MCP gateway rather than to the systems themselves, and only the tools offered here reach them.</p>
+    <ul>
+      <li>For each tool: <b>checked</b> (goes through only once the decision check allows it, or once an owner approves), <b>read-only</b> (passes through unchecked), or not offered (invisible to agents).</li>
+      <li><b>Add a system</b>: its name (which prefixes its tools), its MCP server address, and the header it needs. The header's value is a secret and never goes here: name the environment variable that holds it.</li>
+      <li><b>Send approved held calls now</b> releases calls owners have approved without waiting for the next run.</li>
+    </ul>
+  </section>
+
+  <section id="admin-lineage" class="help-page">
+    <h1>Lineage</h1>
+    <p>VeroMesh rolls the catalog's dataset lineage up into flows between systems, so they can be compared with the flows the CMDB declares. Each system's datasets are found by its <b>catalog platforms</b>, so fill those in on Systems first.</p>
+    <ul>
+      <li><b>Roll up the catalog's lineage</b>: off (only when run from here) or on (nightly, and after lineage changes).</li>
+      <li><b>Nightly run at</b>: the time, in the install's time zone.</li>
+      <li><b>Settle time</b>: how long lineage must be quiet after a change before the roll-up runs, so one large ingestion causes one roll-up.</li>
+    </ul>
+  </section>
+
+  <section id="admin-governance" class="help-page">
+    <h1>Governance</h1>
+    <p>The rules VeroMesh governs by. Each change is on the decision log with its previous value, and every copy of VeroMesh applies it within seconds.</p>
+    <ul>
+      <li><b>The decision check:</b> whether an agent without an approved AI use case for the action is refused, and what happens to an action with no mapped impact (consult its process owners, or allow).</li>
+      <li><b>Need to know:</b> which people fields readers (and, separately if you choose, agents) do not see. Stewards, connectors and administrators see them all.</li>
+      <li><b>Query logging:</b> which reads go on the decision log: agents' reads with their purpose, everyone's, or none.</li>
+      <li><b>Time zone:</b> the calendar people reason in (validity dates, per-day limits, the usage month).</li>
+      <li><b>Owners' attestations:</b> how many business days owners have to object to what was recorded for them, how long owners are told of a waiting decision, and how often each kind of fact must be attested again before the decision check stops relying on it.</li>
+    </ul>
+  </section>
+
+  <section id="admin-mapcolours" class="help-page">
+    <h1>Model map (administration)</h1>
+    <p>How the steward screen's Model map looks and how it places entities. Every change is on the decision log.</p>
+    <ul>
+      <li><b>Colours:</b> one per entity type (each type also has its own shape, for people who do not tell colours apart), the attestation halo colours, and the map's background, lines and text. <b>Back to VeroMesh's palette</b> undoes every change.</li>
+      <li><b>Importance</b> sets each planet's size: by default what depends on it (how many references point at it), or for a type, references of one kind or one of its fields, mixed with what depends on it by the slider. <b>Entities per solar system</b> sets how many stars the galaxy has.</li>
+      <li><b>Attestation confidence</b> sets how close each planet orbits in the solar view: a score for each attestation status and each source fidelity band, how much each counts, and what each finding takes off.</li>
+    </ul>
+  </section>
+
+  <section id="words" class="help-page">
+    <h1>What the words mean</h1>
+    <dl class="help-words">
+      <dt>Attested</dt><dd>Confirmed by the fact's owner, and still within its review period.</dd>
+      <dt>Unconfirmed</dt><dd>Loaded from a source but not yet confirmed by its owner.</dd>
+      <dt>Disputed</dt><dd>Its owner says it is wrong.</dd>
+      <dt>Expired</dt><dd>Attested once, but longer ago than its review period allows.</dd>
+      <dt>Attestation confidence</dt><dd>From 0 to 100: how much of what is held about an entity is attested, from sources of good fidelity, less a step for each finding. High is 85 and up, good 65, moderate 45, low below that.</dd>
+      <dt>Fidelity</dt><dd>How well a source keeps the facts it supplies: high, medium or low.</dd>
+      <dt>Finding</dt><dd>A problem VeroMesh found in the model, such as a gap, a contradiction or a missing owner.</dd>
+      <dt>Importance</dt><dd>How much depends on an entity, or the rule an administrator set for its type. It sets a planet's size.</dd>
+      <dt>Consult</dt><dd>The agent must wait for an owner's approval before it acts.</dd>
+      <dt>Need to know</dt><dd>Personal details are shown only to those whose role needs them.</dd>
+    </dl>
+  </section>
+
+  </div>
+</main>
+<script src="/help/help.js"></script>
+</body>
+</html>

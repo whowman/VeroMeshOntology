@@ -123,6 +123,7 @@ async function showFacts() {
   let rows;
   try { rows = await api("/api/v1/attestations?limit=500" + (type ? "&type=" + encodeURIComponent(type) : "")); } catch (e) { box.replaceChildren(el("div", "empty", e.message)); return; }
   if (!type) $("#facts-count").textContent = rows.length || "";
+  await VMHelp.load();
   const typeSel = $("#facts-type");
   for (const t of [...new Set(rows.map((r) => r.type))]) {
     if (![...typeSel.options].some((o) => o.value === t)) typeSel.append(new Option(t, t));
@@ -141,7 +142,9 @@ function factCard(row) {
   const chips = el("div", "fields");
   const open = [];
   for (const [f, s] of Object.entries(row.fields || {})) {
-    chips.append(el("span", "chip " + (s === "attested" ? "ok" : s === "disputed" || s === "expired" ? "bad" : ""), `${f}: ${s}`));
+    const chip = el("span", "chip " + (s === "attested" ? "ok" : s === "disputed" || s === "expired" ? "bad" : ""), `${VMHelp.fieldLabel(row.type, f)}: ${s}`);
+    chip.title = VMHelp.fieldHelp(row.type, f);
+    chips.append(chip);
     if (s !== "attested") open.push(f);
   }
   node.append(chips);
@@ -262,6 +265,7 @@ async function preread() {
       const box2 = el("input");
       box2.type = "checkbox";
       box2.className = "mtg-item";
+      label.title = "Tick if the owner confirmed these facts in the meeting. Recording counts them as attested; the owner is told and may object.";
       box2.dataset.item = JSON.stringify({ type: w.type, id: w.id, owner: p.person, role: w.role, fields: Object.keys(w.fields) });
       label.append(box2, document.createTextNode(` ${w.name || w.id} (${w.type}) as ${nameOf("roles", w.role)}: ` + Object.entries(w.fields).map(([f, s]) => `${f} ${s}`).join(", ")));
       li.append(label);
@@ -338,6 +342,55 @@ async function showMeasures() {
     );
   } catch (e) { box.replaceChildren(el("div", "empty", e.message)); }
 }
+
+// ------------------------------------------------------------------ hover descriptions
+
+// What each column heading, tile and card label on the steward screen means, shown on hover.
+const HINTS = {
+  "Source": "The system the facts come from.",
+  "Decides": "The question this source answers in the model, such as who fills a role or who reports to whom.",
+  "Band": "How well the source keeps these facts: high, medium or low. Low makes agents consult its owner.",
+  "Measured": "Whether the band is measured from the last 90 days, or the rating declared until there is enough history.",
+  "Why": "What lowered the band: corrections, lateness, gaps, contradictions or failed loads.",
+  "Decisions": "Decisions on the log in the period, by answer, and how many were carried out.",
+  "Override rate": "Decisions a person overruled (an allowed action stopped, a refusal approved), over all decisions. High means the model's answers are often wrong.",
+  "Consultation precision": "Of the consultations owners answered, the share they rejected. Low means owners are asked about things they always approve.",
+  "Within delegation": "The share of decisions within what the agent may do alone, and escalations the person it acts for approved.",
+  "Critical data elements": "Data elements marked critical, and how many are complete on every check.",
+  "Owned": "Has a named owner and a steward.",
+  "Bound to columns": "Linked to the columns in the catalog that hold it.",
+  "Bound": "Linked to the columns in the catalog that hold it.",
+  "Attested": "Confirmed by its owner or steward, and still current.",
+  "Data element": "A business fact your data products carry, such as a supplier's bank account.",
+  "Defined": "Has a business definition.",
+  "Sourced": "Its system of record is named.",
+  "Classified": "Has a data classification, such as confidential or personal.",
+  "Columns": "The catalog columns bound to it.",
+  "Your answer": "The model says the owner must be consulted: approve to let the agent go ahead, reject to stop it.",
+  "Above the limit": "The action is beyond what the agent may do alone: approve to let it go ahead this once.",
+  "Allowed": "The agent may go ahead, but you can still stop it before it is carried out.",
+  "Approve": "Let the agent go ahead. Your answer and note go on the decision log.",
+  "Reject": "Stop the agent. Your answer and note go on the decision log.",
+  "Stop": "Stop this allowed action before it is carried out.",
+  "Attest": "Confirm these facts are right, as the role chosen above.",
+  "Dispute": "Say these facts are wrong. Agents stop relying on them until they are put right.",
+  "Bind": "Link this catalog column to the data element.",
+  "Not this element": "Reject the suggestion: this column does not hold the data element.",
+};
+
+function explain(root) {
+  for (const n of root.querySelectorAll("th, .tile .label, .card .kind, .card button")) {
+    const h = HINTS[n.textContent.trim()];
+    if (h && !n.title) n.title = h;
+  }
+}
+
+// Whatever the screen draws (tables, tiles, cards) gets its descriptions as it appears.
+let explaining = 0;
+new MutationObserver(() => {
+  if (explaining) return;
+  explaining = requestAnimationFrame(() => { explaining = 0; explain(document.querySelector("main")); });
+}).observe(document.querySelector("main"), { childList: true, subtree: true });
 
 // ------------------------------------------------------------------ sources and fidelity
 

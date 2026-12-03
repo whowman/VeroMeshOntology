@@ -15,17 +15,17 @@
   <span class="spacer"></span>
   <a href="/steward/" class="nav-link">Steward screen</a>
   <span id="who" class="who"></span>
-  <button id="signout" class="link" hidden>Sign out</button>
+  <button id="signout" title="Sign out of VeroMesh in this browser." class="link" hidden>Sign out</button>
 </header>
 
 <nav class="tabs" role="tablist">
-  <button role="tab" data-tab="licence" aria-selected="true">Licence</button>
-  <button role="tab" data-tab="usage">Usage</button>
-  <button role="tab" data-tab="notices">Notices</button>
-  <button role="tab" data-tab="gateway">Gateway</button>
-  <button role="tab" data-tab="lineage">Lineage</button>
-  <button role="tab" data-tab="governance">Governance</button>
-  <button role="tab" data-tab="mapcolours">Model map</button>
+  <button role="tab" data-tab="licence" title="This install's licence, and loading a new one." aria-selected="true">Licence</button>
+  <button role="tab" data-tab="usage" title="What this install counts, the monthly reports, and how they are sent.">Usage</button>
+  <button role="tab" data-tab="notices" title="How owners are told what needs them.">Notices</button>
+  <button role="tab" data-tab="gateway" title="The systems agents act on through VeroMesh, and which tools they may use.">Gateway</button>
+  <button role="tab" data-tab="lineage" title="Rolling the catalog's lineage up to flows between systems.">Lineage</button>
+  <button role="tab" data-tab="governance" title="The rules VeroMesh governs by.">Governance</button>
+  <button role="tab" data-tab="mapcolours" title="The Model map's colours, planet sizes and attestation confidence.">Model map</button>
 </nav>
 
 <main>
@@ -42,7 +42,7 @@
     <div id="licences"></div>
     <h2 class="section">Load a licence</h2>
     <form id="licence-form" class="upload">
-      <label>The licence file VeroMesh sent (.json) <input type="file" id="licence-file" accept=".json,application/json"></label>
+      <label>The licence file VeroMesh sent (.json) <input type="file" id="licence-file" title="The licence file VeroMesh sent for this install (.json)." accept=".json,application/json"></label>
       <div class="buttons"><button type="submit" class="primary">Load</button></div>
     </form>
   </section>
@@ -54,33 +54,33 @@
     <div id="usage-reports"></div>
     <h2 class="section">Settings</h2>
     <form id="usage-form" class="settings">
-      <label>Customer name (on the reports) <input type="text" id="u-customer" maxlength="200"></label>
+      <label>Customer name (on the reports) <input type="text" id="u-customer" title="Your organization's name, as it appears on the usage reports." maxlength="200"></label>
       <label>Send reports by
-        <select id="u-adapter">
+        <select id="u-adapter" title="How reports and owners' notices are sent: kept here, SMTP, the machine's sendmail, or Microsoft 365.">
           <option value="off">Off (keep them here)</option>
           <option value="smtp">SMTP</option>
           <option value="sendmail">Sendmail on this machine</option>
           <option value="m365">Microsoft 365</option>
         </select>
       </label>
-      <label>To <input type="text" id="u-to"></label>
-      <label data-adapters="smtp sendmail">From <input type="text" id="u-from" placeholder="veromesh@your-company.com"></label>
-      <label data-adapters="smtp">SMTP server <input type="text" id="u-host"></label>
-      <label data-adapters="smtp">Port <input type="text" id="u-port"></label>
+      <label>To <input type="text" id="u-to" title="The email address the monthly reports go to."></label>
+      <label data-adapters="smtp sendmail">From <input type="text" id="u-from" title="The address mail is sent from." placeholder="veromesh@your-company.com"></label>
+      <label data-adapters="smtp">SMTP server <input type="text" id="u-host" title="The SMTP server's host name."></label>
+      <label data-adapters="smtp">Port <input type="text" id="u-port" title="The SMTP server's port (587 for STARTTLS, 465 for TLS)."></label>
       <label data-adapters="smtp">Security
-        <select id="u-security"><option value="starttls">STARTTLS</option><option value="tls">TLS</option><option value="none">None</option></select>
+        <select id="u-security" title="How the connection to the SMTP server is encrypted."><option value="starttls">STARTTLS</option><option value="tls">TLS</option><option value="none">None</option></select>
       </label>
-      <label data-adapters="smtp">User name <input type="text" id="u-user"></label>
-      <label data-adapters="sendmail">Sendmail program <input type="text" id="u-path"></label>
-      <label data-adapters="m365">Tenant ID <input type="text" id="u-tenant"></label>
-      <label data-adapters="m365">Client ID <input type="text" id="u-client"></label>
-      <label data-adapters="m365">Send as mailbox <input type="text" id="u-mailbox"></label>
+      <label data-adapters="smtp">User name <input type="text" id="u-user" title="The user name to sign in to the SMTP server. Its password comes from the install's secrets, never from here."></label>
+      <label data-adapters="sendmail">Sendmail program <input type="text" id="u-path" title="The sendmail program on this machine, for example /usr/sbin/sendmail."></label>
+      <label data-adapters="m365">Tenant ID <input type="text" id="u-tenant" title="The Microsoft Entra tenant ID that the mail app is registered in."></label>
+      <label data-adapters="m365">Client ID <input type="text" id="u-client" title="The client ID of the app registered to send mail. Its secret comes from the install's secrets."></label>
+      <label data-adapters="m365">Send as mailbox <input type="text" id="u-mailbox" title="The mailbox mail is sent as, for example a shared mailbox."></label>
       <p id="u-tz" class="meta"></p>
       <p id="u-secrets" class="meta"></p>
       <div class="buttons">
         <button type="submit" class="primary">Save</button>
-        <button type="button" id="u-test" class="secondary">Send a test message</button>
-        <button type="button" id="u-run" class="secondary">Count and make reports now</button>
+        <button type="button" id="u-test" title="Send a test message with these settings, to check they work." class="secondary">Send a test message</button>
+        <button type="button" id="u-run" title="Count this month's usage and make the report now, without waiting for the schedule." class="secondary">Count and make reports now</button>
       </div>
     </form>
   </section>
@@ -89,7 +89,7 @@
     <p class="lead">When a steward records in a meeting what owners confirmed there, each owner is told what was recorded and until when they may object, with one reminder if they have not answered. When an agent's action needs an owner's approval (including a tool call the gateway holds), each consulted owner is told what the agent asks and why; in Teams they can approve or reject on the card. Every notice sent is on the decision log. Email uses the mail adapter set on the Usage page.</p>
     <form id="notify-form" class="settings">
       <label>Tell owners by
-        <select id="n-channels">
+        <select id="n-channels" title="How owners are told what needs them: email, Teams, or only on the steward screen.">
           <option value="email">Email</option>
           <option value="teams,email">Teams, or email when Teams cannot reach them</option>
           <option value="teams">Teams only</option>
@@ -97,13 +97,13 @@
         </select>
       </label>
       <label>Notices show
-        <select id="n-show">
+        <select id="n-show" title="Whether notices include the values recorded, or only which facts were recorded.">
           <option value="values">The values recorded (no personal details)</option>
           <option value="names">Only which facts, not their values</option>
         </select>
       </label>
       <label>Reminder
-        <select id="n-reminder">
+        <select id="n-reminder" title="When to remind an owner who has not answered, if at all.">
           <option value="0">None</option>
           <option value="1">After 1 business day</option>
           <option value="2">After 2 business days</option>
@@ -112,14 +112,14 @@
         </select>
       </label>
       <label>Decisions waiting for owners
-        <select id="n-decisions">
+        <select id="n-decisions" title="Whether owners are told when an agent's action waits for their approval.">
           <option value="true">Tell the consulted owners</option>
           <option value="false">Steward screen only</option>
         </select>
       </label>
       <div class="buttons">
         <button type="submit" class="primary">Save</button>
-        <button type="button" id="n-run" class="secondary">Send due notices now</button>
+        <button type="button" id="n-run" title="Send the notices and reminders that are due now." class="secondary">Send due notices now</button>
       </div>
     </form>
   </section>
@@ -129,33 +129,33 @@
     <div id="gw-targets"></div>
     <h2 class="section">Add a system</h2>
     <form id="gw-add" class="settings">
-      <label>Name (lowercase, prefixes its tools) <input type="text" id="gw-name" placeholder="erp" pattern="[a-z][a-z0-9-]{0,30}" required></label>
-      <label>MCP server URL <input type="text" id="gw-url" placeholder="https://erp-mcp.example.com/mcp" required></label>
-      <label>Header sent to it (optional) <input type="text" id="gw-header" placeholder="Authorization"></label>
-      <label>Environment variable holding its value <input type="text" id="gw-secret" placeholder="GATEWAY_ERP_TOKEN"></label>
+      <label>Name (lowercase, prefixes its tools) <input type="text" id="gw-name" title="A short lowercase name for the system. It prefixes the system's tools, as agents see them, for example erp__create_payment." placeholder="erp" pattern="[a-z][a-z0-9-]{0,30}" required></label>
+      <label>MCP server URL <input type="text" id="gw-url" title="The address of the system's MCP server." placeholder="https://erp-mcp.example.com/mcp" required></label>
+      <label>Header sent to it (optional) <input type="text" id="gw-header" title="The header the system expects with each call, for example Authorization (optional)." placeholder="Authorization"></label>
+      <label>Environment variable holding its value <input type="text" id="gw-secret" title="The environment variable that holds the header's value. The value itself never goes in these settings." placeholder="GATEWAY_ERP_TOKEN"></label>
       <p class="meta">The header's value (a token) never goes in these settings: put it in the Secret named by <code>api.gateway.existingSecret</code>, under the variable's name.</p>
       <div class="buttons"><button type="submit" class="secondary">Add</button></div>
     </form>
     <div class="buttons gw-save">
-      <button type="button" id="gw-save" class="primary">Save the gateway settings</button>
-      <button type="button" id="gw-run" class="secondary">Send approved held calls now</button>
+      <button type="button" id="gw-save" title="Save which tools are offered and checked, for every system." class="primary">Save the gateway settings</button>
+      <button type="button" id="gw-run" title="Send the held calls that owners have approved now." class="secondary">Send approved held calls now</button>
     </div>
   </section>
   <section id="tab-lineage" class="tab" hidden>
     <p class="lead">VeroMesh rolls DataHub's dataset lineage up to flows between systems, so the flows the catalog shows can be compared with the flows declared in the CMDB. Each system's datasets are found by its catalog platforms (Systems, "Catalog platforms"): fill those in before turning this on. While it is on it runs every night, and soon after DataHub reports a lineage change (deploy/datahub-actions), once lineage has been quiet for the settle time, so one ingestion run touching thousands of datasets causes one roll-up. Every change here is on the decision log.</p>
     <form id="lineage-form" class="settings">
       <label>Roll up DataHub's lineage
-        <select id="l-enabled">
+        <select id="l-enabled" title="Whether the catalog's lineage is rolled up automatically: nightly and after lineage changes.">
           <option value="false">Off (only when run from here)</option>
           <option value="true">On: nightly and after lineage changes</option>
         </select>
       </label>
-      <label><span>Nightly run at <span id="l-zone"></span></span><input type="time" id="l-at" required></label>
-      <label>Settle time after changes (seconds) <input type="number" id="l-settle" min="5" max="3600" step="1" required></label>
+      <label><span>Nightly run at <span id="l-zone"></span></span><input type="time" id="l-at" title="The time of the nightly roll-up, in the install's time zone." required></label>
+      <label>Settle time after changes (seconds) <input type="number" id="l-settle" title="How long lineage must be quiet after a change before the roll-up runs, in seconds." min="5" max="3600" step="1" required></label>
       <p id="l-next" class="meta"></p>
       <div class="buttons">
         <button type="submit" class="primary">Save</button>
-        <button type="button" id="l-run" class="secondary">Run now</button>
+        <button type="button" id="l-run" title="Roll up the catalog's lineage now." class="secondary">Run now</button>
       </div>
     </form>
     <h2 class="section">Last run</h2>
@@ -167,13 +167,13 @@
     <form id="governance-form" class="settings">
       <h2 class="section">The decision check</h2>
       <label>Agent with no approved AI use case for the action
-        <select id="g-usecase">
+        <select id="g-usecase" title="Whether an agent is refused when no approved AI use case covers the action.">
           <option value="false">Not refused for that</option>
           <option value="true">Refused</option>
         </select>
       </label>
       <label>Action with no mapped impact
-        <select id="g-impact">
+        <select id="g-impact" title="What happens to an action with no mapped impact: consult its process owners, or allow it.">
           <option value="consult">Consult the owners of its process</option>
           <option value="allow">Allow</option>
         </select>
@@ -184,13 +184,13 @@
       <h2 class="section">Need to know</h2>
       <p class="meta">People fields readers do not see. Stewards, connectors and administrators see them all; who fills which role always stays answerable.</p>
       <div id="g-people" class="checks"></div>
-      <label class="inline"><input type="checkbox" id="g-agents-same" checked> Agents see the same as readers</label>
+      <label class="inline"><input type="checkbox" id="g-agents-same" title="Agents are hidden the same people fields as readers. Untick to choose separately." checked> Agents see the same as readers</label>
       <p id="g-agents-lead" class="meta" hidden>People fields agents do not see:</p>
       <div id="g-agents" class="checks" hidden></div>
 
       <h2 class="section">Query logging</h2>
       <label>Reads on the decision log
-        <select id="g-querylog">
+        <select id="g-querylog" title="Which reads of the model go on the decision log.">
           <option value="agents">Agents' reads, with their purpose</option>
           <option value="all">Everyone's reads</option>
           <option value="off">None</option>
@@ -198,18 +198,18 @@
       </label>
 
       <h2 class="section">Time zone</h2>
-      <label>The install's time zone <input type="text" id="g-tz" placeholder="America/New_York" required></label>
+      <label>The install's time zone <input type="text" id="g-tz" title="The install's time zone, as an IANA name such as America/New_York." placeholder="America/New_York" required></label>
       <p class="meta">The calendar people reason in: validity dates, per-day limits, measures periods and the usage report's month. Times are stored in UTC either way.</p>
 
       <h2 class="section">Owners' attestations</h2>
-      <label>Business days owners have to object to what a steward recorded for them <input type="number" id="g-objection" min="2" max="20" step="1" required></label>
-      <label>Days owners are told of a decision waiting for them <input type="number" id="g-notice" min="1" max="90" step="1" required></label>
+      <label>Business days owners have to object to what a steward recorded for them <input type="number" id="g-objection" title="Business days an owner has to object to what a steward recorded for them in a meeting." min="2" max="20" step="1" required></label>
+      <label>Days owners are told of a decision waiting for them <input type="number" id="g-notice" title="How many days owners are told of a decision waiting for them." min="1" max="90" step="1" required></label>
       <p class="meta">How often each kind of fact must be attested again, in days (an attestation older than this is no longer current, and the decision check stops relying on it):</p>
       <div id="g-cadence" class="cadence"></div>
 
       <div class="buttons">
         <button type="submit" class="primary">Save</button>
-        <button type="button" id="g-defaults" class="secondary">Owners' rules as shipped</button>
+        <button type="button" id="g-defaults" title="Put the owners' rules back as the install shipped them (not saved until you Save)." class="secondary">Owners' rules as shipped</button>
       </div>
     </form>
   </section>
@@ -224,7 +224,7 @@
       <div id="p-map" class="swatches"></div>
       <div class="buttons">
         <button type="submit" class="primary">Save</button>
-        <button type="button" id="p-reset" class="secondary">Back to VeroMesh's palette</button>
+        <button type="button" id="p-reset" title="Put every colour back to VeroMesh's palette." class="secondary">Back to VeroMesh's palette</button>
       </div>
     </form>
     <h2 class="section">Importance: how big each planet is</h2>
@@ -234,10 +234,35 @@
         <thead><tr><th>Type</th><th>Size follows</th><th>Mix</th></tr></thead>
         <tbody id="imp-rows"></tbody>
       </table>
-      <label>Entities per solar system, about <input id="imp-system" type="number" min="20" max="20000" step="10"></label>
+      <label>Entities per solar system, about <input id="imp-system" title="About how many entities each galaxy solar system holds: fewer makes more stars." type="number" min="20" max="20000" step="10"></label>
       <div class="buttons">
         <button type="submit" class="primary">Save</button>
-        <button type="button" id="imp-reset" class="secondary">Back to what depends on it, for every type</button>
+        <button type="button" id="imp-reset" title="Size every type by what depends on it again." class="secondary">Back to what depends on it, for every type</button>
+      </div>
+    </form>
+    <h2 class="section">Attestation confidence: how close each planet orbits</h2>
+    <p class="lead">In the solar view the organization is the sun and the closer a planet orbits, the more confident VeroMesh is in what it holds about the entity. Confidence mixes two things, weighted as you choose: the <b>attestation</b> of the entity's facts (each status scores as set below) and the <b>fidelity</b> of the sources they come from (measured from how well each source has kept its facts over the last 90 days, or as declared when the source was registered; the steward screen's Sources tab shows each one). Each finding that names the entity then takes a step off, up to a limit. Every change is on the decision log.</p>
+    <form id="confidence-form" class="settings">
+      <fieldset><legend>Attestation scores (0 to 1)</legend>
+        <label title="Facts their owner has attested.">Attested <input data-k="attestation.attested" type="number" min="0" max="1" step="0.05"></label>
+        <label title="Facts nobody has attested or disputed yet.">Unconfirmed <input data-k="attestation.unconfirmed" type="number" min="0" max="1" step="0.05"></label>
+        <label title="Facts whose attestation has run past its review date.">Expired <input data-k="attestation.expired" type="number" min="0" max="1" step="0.05"></label>
+        <label title="Facts their owner says are wrong.">Disputed <input data-k="attestation.disputed" type="number" min="0" max="1" step="0.05"></label>
+      </fieldset>
+      <fieldset><legend>Source fidelity scores (0 to 1)</legend>
+        <label title="Sources whose data is complete and kept current.">High <input data-k="fidelity.high" type="number" min="0" max="1" step="0.05"></label>
+        <label title="Sources with known gaps or lag.">Medium <input data-k="fidelity.medium" type="number" min="0" max="1" step="0.05"></label>
+        <label title="Sources that are partial or often out of date.">Low <input data-k="fidelity.low" type="number" min="0" max="1" step="0.05"></label>
+      </fieldset>
+      <fieldset><legend>Weights and findings</legend>
+        <label title="How much attestation counts, against source fidelity.">Attestation weight <input data-k="weights.attestation" type="number" min="0" max="1" step="0.05"></label>
+        <label title="How much source fidelity counts, against attestation.">Fidelity weight <input data-k="weights.fidelity" type="number" min="0" max="1" step="0.05"></label>
+        <label title="What each finding that names the entity takes off its confidence.">Each finding takes off <input data-k="findingPenalty" type="number" min="0" max="1" step="0.01"></label>
+        <label title="The most findings can take off in all.">Up to <input data-k="findingPenaltyMax" type="number" min="0" max="1" step="0.05"></label>
+      </fieldset>
+      <div class="buttons">
+        <button type="submit" class="primary">Save</button>
+        <button type="button" id="conf-reset" title="Work out attestation confidence as VeroMesh's defaults again." class="secondary">Back to VeroMesh's defaults</button>
       </div>
     </form>
   </section>

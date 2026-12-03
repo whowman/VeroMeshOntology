@@ -245,6 +245,13 @@ function wireNotices() {
 
 const gw = { targets: [], tools: {}, actions: [] };
 const ARGS = [["amount", "Amount"], ["currency", "Currency"], ["about", "Person it is about"], ["value", "Value (%, steps)"], ["note", "Note for the log"]];
+const ARG_HELP = {
+  amount: "The tool argument that holds the amount, checked against the agent's limits.",
+  currency: "The tool argument that holds the amount's currency.",
+  about: "The tool argument that names the person the action is about (for example the employee whose pay changes).",
+  value: "The tool argument that holds a percentage or number of steps, checked against the agent's limits.",
+  note: "The tool argument whose text goes on the decision log with the decision.",
+};
 
 function option(value, text, selected) {
   const o = el("option", null, text);
@@ -277,6 +284,7 @@ function toolRow(t, tool) {
   const offered = el("select");
   offered.className = "gw-offered";
   offered.setAttribute("aria-label", `How ${tool.name} is offered`);
+  offered.title = "Not offered: agents never see the tool. Read-only: it passes through unchecked. Checked: it reaches the system only once the decision check allows it, or an owner approves.";
   offered.append(option("", "Not offered to agents", !tool.offered), option("read", "Read-only: passes through unchecked", tool.offered === "read"), option("checked", "Checked by VeroMesh first", tool.offered === "checked"));
   row.append(name, offered);
   const m = tool.mapping || {};
@@ -287,18 +295,21 @@ function toolRow(t, tool) {
   const known = gw.actions.some((a) => a.id === m.action);
   for (const a of gw.actions) action.append(option(a.id, a.name ? `${a.name} (${a.id})` : a.id, a.id === m.action));
   if (m.action && !known) action.append(option(m.action, `${m.action} (not in the model)`, true));
+  action.title = "The action in the model this tool performs: the decision check judges the call as this action.";
   const wide = labelled("The VeroMesh action it takes", action);
   wide.className = "wide";
   map.append(wide);
   for (const [k, label] of ARGS) {
     const sel = argSelect(tool.arguments, m[k]);
     sel.dataset.arg = k;
+    sel.title = ARG_HELP[k];
     map.append(labelled(`${label}: from the argument`, sel));
     if (k === "currency") {
       const fixed = el("input");
       fixed.type = "text";
       fixed.placeholder = "e.g. USD";
       fixed.dataset.fixed = "currencyValue";
+      fixed.title = "The currency to use when the tool has no currency argument, for example USD.";
       fixed.value = m.currencyValue || "";
       map.append(labelled("…or always this currency", fixed));
     }
@@ -316,6 +327,7 @@ function targetBlock(t) {
   const head = el("div", "gw-head");
   head.append(el("span", "name", t.name), el("span", "url", t.url), el("span", "spacer"));
   const remove = el("button", "secondary", "Remove");
+  remove.title = "Stop offering this system's tools to agents (applies when you save).";
   remove.type = "button";
   remove.addEventListener("click", () => { gw.targets = gw.targets.filter((x) => x.name !== t.name); drawGateway(); say(`${t.name} removed; save to apply.`, "ok"); });
   head.append(remove);
@@ -432,6 +444,7 @@ function checks(box, fields, chosen, name, labels) {
     c.name = name;
     c.value = f;
     c.checked = chosen.includes(f);
+    l.title = VMHelp.fieldHelp("people", f) || `The people field ${(labels && labels[f]) || f}.`;
     l.append(c, document.createTextNode(" " + ((labels && labels[f]) || f)));
     return l;
   }));
@@ -459,6 +472,9 @@ function fillGovernance(g) {
   $("#g-notice").value = String(g.decisionNoticeDays);
   $("#g-cadence").replaceChildren(...CADENCE.map(([k, label]) => {
     const l = el("label", null, label);
+    l.title = k === "default"
+      ? "Days before any other kind of fact must be attested again."
+      : `Days before ${label.toLowerCase()} must be attested again. ${VMHelp.typeHelp(k)}`.trim();
     const i = el("input");
     i.type = "number";
     i.min = "7";
@@ -473,7 +489,7 @@ function fillGovernance(g) {
 }
 
 async function showGovernance() {
-  try { fillGovernance(await api("/api/v1/governance/settings")); } catch (e) { say(e.message, "error"); }
+  try { await VMHelp.load(); fillGovernance(await api("/api/v1/governance/settings")); } catch (e) { say(e.message, "error"); }
 }
 
 function wireGovernance() {
@@ -604,12 +620,16 @@ function swatch(group, key, label, value) {
   i.dataset.key = key;
   const hex = el("code", null, value.toUpperCase());
   i.addEventListener("input", () => { hex.textContent = i.value.toUpperCase(); });
+  l.title = group === "types"
+    ? `The colour of ${label} on the Model map. ${VMHelp.typeHelp(key)}`.trim()
+    : group === "attestation" ? `The halo colour of entities whose facts are ${key}.` : `The map's ${label.toLowerCase()} colour.`;
   l.append(i, el("span", null, label), hex);
   return l;
 }
 
 async function showPalette() {
   try {
+    await VMHelp.load();
     const [p, model] = await Promise.all([api("/api/v1/graph/palette"), api("/api/v1/graph/model?format=json")]);
     const names = Object.fromEntries(model.nodes.map((n) => [n.id, n.label]));
     $("#p-types").replaceChildren(...Object.entries(p.types).map(([t, c]) => swatch("types", t, `${names[t] || t} (${p.shapes[t] || "ellipse"})`, c)));
@@ -645,7 +665,11 @@ function importanceRow(t, opt, rule) {
   show();
   const cell = el("td");
   cell.append(mix, out);
-  tr.append(el("td", null, opt.label), el("td"), cell);
+  sel.title = "What sets this type's planet size: what depends on it, references of one kind, or one of its fields.";
+  mix.title = "How much the chosen rule counts against what depends on it.";
+  const name = el("td", null, opt.label);
+  name.title = VMHelp.typeHelp(t);
+  tr.append(name, el("td"), cell);
   tr.children[1].append(sel);
   tr.dataset.type = t;
   return tr;
@@ -653,6 +677,7 @@ function importanceRow(t, opt, rule) {
 
 async function showImportance() {
   try {
+    await VMHelp.load();
     const r = await api("/api/v1/graph/importance");
     $("#imp-rows").replaceChildren(...Object.entries(r.options).map(([t, opt]) => importanceRow(t, opt, r.types[t])));
     $("#imp-system").value = r.systemSize;
@@ -682,6 +707,37 @@ function wireImportance() {
   });
 }
 
+async function showConfidence() {
+  try {
+    const r = await api("/api/v1/graph/confidence");
+    document.querySelectorAll("#confidence-form input[data-k]").forEach((i) => {
+      const [a, b] = i.dataset.k.split(".");
+      i.value = b ? r[a][b] : r[a];
+    });
+  } catch (e) { say(e.message, "error"); }
+}
+
+function wireConfidence() {
+  $("#confidence-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const body = {};
+    document.querySelectorAll("#confidence-form input[data-k]").forEach((i) => {
+      const [a, b] = i.dataset.k.split(".");
+      if (b) (body[a] = body[a] || {})[b] = Number(i.value);
+      else body[a] = Number(i.value);
+    });
+    try {
+      await api("/api/v1/graph/confidence", { method: "PUT", body });
+      say("Confidence saved; the solar view is laid out again the next time it is opened. On the decision log.", "ok");
+      showConfidence();
+    } catch (e) { say(e.message, "error"); }
+  });
+  $("#conf-reset").addEventListener("click", async () => {
+    try { await api("/api/v1/graph/confidence", { method: "PUT", body: { reset: true } }); say("Confidence is worked out as VeroMesh's defaults again.", "ok"); showConfidence(); }
+    catch (e) { say(e.message, "error"); }
+  });
+}
+
 function wirePalette() {
   $("#palette-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -702,7 +758,7 @@ function wirePalette() {
 
 // ------------------------------------------------------------------ tabs and start
 
-const SHOW = { licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, lineage: showLineage, governance: showGovernance, mapcolours: () => { showPalette(); showImportance(); } };
+const SHOW = { licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, lineage: showLineage, governance: showGovernance, mapcolours: () => { showPalette(); showImportance(); showConfidence(); } };
 
 function openTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
@@ -737,6 +793,7 @@ async function start() {
     wireGovernance();
     wirePalette();
     wireImportance();
+    wireConfidence();
     licenceBanner();
     openTab(SHOW[location.hash.slice(1)] ? location.hash.slice(1) : "licence");
   } catch (e) {
