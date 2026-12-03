@@ -240,6 +240,31 @@
         <button type="button" id="imp-reset" class="secondary">Back to what depends on it, for every type</button>
       </div>
     </form>
+    <h2 class="section">Attestation confidence: how close each planet orbits</h2>
+    <p class="lead">In the solar view the organization is the sun and the closer a planet orbits, the more confident VeroMesh is in what it holds about the entity. Confidence mixes two things, weighted as you choose: the <b>attestation</b> of the entity's facts (each status scores as set below) and the <b>fidelity</b> of the sources they come from (Administration &gt; Lineage sets each source's fidelity). Each finding that names the entity then takes a step off, up to a limit. Every change is on the decision log.</p>
+    <form id="confidence-form" class="settings">
+      <fieldset><legend>Attestation scores (0 to 1)</legend>
+        <label title="Facts their owner has attested.">Attested <input data-k="attestation.attested" type="number" min="0" max="1" step="0.05"></label>
+        <label title="Facts nobody has attested or disputed yet.">Unconfirmed <input data-k="attestation.unconfirmed" type="number" min="0" max="1" step="0.05"></label>
+        <label title="Facts whose attestation has run past its review date.">Expired <input data-k="attestation.expired" type="number" min="0" max="1" step="0.05"></label>
+        <label title="Facts their owner says are wrong.">Disputed <input data-k="attestation.disputed" type="number" min="0" max="1" step="0.05"></label>
+      </fieldset>
+      <fieldset><legend>Source fidelity scores (0 to 1)</legend>
+        <label title="Sources whose data is complete and kept current.">High <input data-k="fidelity.high" type="number" min="0" max="1" step="0.05"></label>
+        <label title="Sources with known gaps or lag.">Medium <input data-k="fidelity.medium" type="number" min="0" max="1" step="0.05"></label>
+        <label title="Sources that are partial or often out of date.">Low <input data-k="fidelity.low" type="number" min="0" max="1" step="0.05"></label>
+      </fieldset>
+      <fieldset><legend>Weights and findings</legend>
+        <label title="How much attestation counts, against source fidelity.">Attestation weight <input data-k="weights.attestation" type="number" min="0" max="1" step="0.05"></label>
+        <label title="How much source fidelity counts, against attestation.">Fidelity weight <input data-k="weights.fidelity" type="number" min="0" max="1" step="0.05"></label>
+        <label title="What each finding that names the entity takes off its confidence.">Each finding takes off <input data-k="findingPenalty" type="number" min="0" max="1" step="0.01"></label>
+        <label title="The most findings can take off in all.">Up to <input data-k="findingPenaltyMax" type="number" min="0" max="1" step="0.05"></label>
+      </fieldset>
+      <div class="buttons">
+        <button type="submit" class="primary">Save</button>
+        <button type="button" id="conf-reset" class="secondary">Back to VeroMesh's defaults</button>
+      </div>
+    </form>
   </section>
 </main>
 

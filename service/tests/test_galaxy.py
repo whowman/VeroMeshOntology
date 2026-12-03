@@ -221,13 +221,18 @@ def test_the_layout_is_the_same_for_the_same_model():
     assert struct.unpack_from("<H", a.packed, 0) is not None
 
 
-def test_the_page_draws_the_galaxy(client):
+def test_the_page_draws_the_solar_view_first(client):
     page = client.get("/steward/").text
-    assert '<option value="galaxy" selected>' in page and 'value="galaxy3d"' in page
+    assert (
+        '<option value="solar" selected>' in page and 'value="galaxy"' in page and 'value="galaxy3d"' in page
+    )
+    for control in ('id="map-reset"', 'id="map-types"', 'id="map-query"', 'id="map-trail"'):
+        assert control in page
     assert "/steward/galaxy.js" in page
     js = client.get("/common/vendor/graph.min.js").text
     assert "OrbitControls" in js and "MapControls" in js
-    assert 'id="importance-form"' in client.get("/admin/").text
+    admin = client.get("/admin/").text
+    assert 'id="importance-form"' in admin and 'id="confidence-form"' in admin
 
 
 # ---------------------------------------------------------------- attestation confidence, around, query

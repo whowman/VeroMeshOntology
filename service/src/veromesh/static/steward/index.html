@@ -38,33 +38,60 @@
   <div id="message" class="message" role="status" hidden></div>
 
   <section id="tab-map" class="tab" hidden>
-    <p class="lead">The organizational model as a picture. <b>Galaxy</b>: every entity as a planet, its colour its type and its size its importance, in solar systems around the most important ones; flat, or in <b>3D</b> to fly around. <b>Model</b>: the entity types and how they refer to each other, with how many of each are held. <b>Entity</b>: one entity and its neighbours; double-click a node to open its neighbours, and its border shows whether its facts are attested. Personal details you do not need to see are left out.</p>
+    <p class="lead">The organizational model as a picture. <b>Solar</b>: the organization is the sun and every entity a planet in orbit, its colour its type, its size its importance, and the closer it orbits the more confident VeroMesh is in what it holds about it (attestation confidence). Right-click a planet to put it at the centre with what it is related to around it. <b>Galaxy</b>: every entity in solar systems around the most important ones; flat, or in <b>3D</b> to fly around. <b>Model</b>: the entity types and how they refer to each other. <b>Entity</b>: one entity and its neighbours. Personal details you do not need to see are left out, and cannot be searched.</p>
     <div class="toolbar map-toolbar">
-      <label>View <select id="map-view">
-        <option value="galaxy" selected>Galaxy</option>
+      <label title="How the model is drawn. Solar is the default.">View <select id="map-view">
+        <option value="solar" selected>Solar</option>
+        <option value="galaxy">Galaxy</option>
         <option value="galaxy3d">Galaxy in 3D</option>
         <option value="model">Model</option>
         <option value="entity">Entity</option>
       </select></label>
+      <details id="map-types" class="map-types" title="Show only entities of these types. With a planet at the centre, only its relationships of these types are shown.">
+        <summary id="map-types-label">Types: all</summary>
+        <div id="map-types-list"></div>
+      </details>
       <span id="map-entity-pick" hidden>
         <label>Type <select id="map-type"></select></label>
         <label>Entity <input id="map-id" list="map-ids" placeholder="Name or ID" size="28"></label>
         <datalist id="map-ids"></datalist>
-        <label>Steps out <select id="map-depth"><option>1</option><option selected>2</option><option>3</option></select></label>
+        <label title="How many references away from the entity to draw.">Steps out <select id="map-depth"><option>1</option><option selected>2</option><option>3</option></select></label>
         <button id="map-go" class="primary" type="button">Show</button>
       </span>
       <span id="map-galaxy-pick">
-        <label>Find <input id="map-find" list="map-finds" placeholder="Name" size="28"></label>
+        <label title="Find an entity by name and fly to it.">Find <input id="map-find" list="map-finds" placeholder="Name" size="24"></label>
         <datalist id="map-finds"></datalist>
+        <label title="With a planet at the centre: how many references away from it to show.">Steps <select id="map-steps"><option selected>1</option><option>2</option><option>3</option></select></label>
+        <button id="map-query-open" class="secondary" type="button" title="Show only the entities that match conditions: name, field values, attestation, confidence, findings.">Query…</button>
       </span>
+      <button id="map-reset" class="secondary" type="button" title="Back to the start: the whole organization in the solar view, no filters, nothing selected.">Reset</button>
       <span class="spacer"></span>
-      <label>Download <select id="map-download">
+      <label title="Download what the map shows, for other graph tools.">Download <select id="map-download">
         <option value="">…</option>
         <option value="cytoscape">Cytoscape (JSON)</option>
         <option value="graphml">GraphML (yEd, Gephi, Cytoscape)</option>
         <option value="gexf">GEXF (Gephi)</option>
       </select></label>
     </div>
+    <form id="map-query" class="map-query" hidden>
+      <label title="Entities whose name contains this text (any case).">Name contains <input id="mq-name" size="18"></label>
+      <span id="mq-where"></span>
+      <button id="mq-add" class="link" type="button" title="Add a condition on one field: the entity's value must contain the text, or be the entity named.">+ field condition</button>
+      <fieldset title="The attestation of the entity's facts: attested by their owner, unconfirmed, disputed, or expired.">
+        <legend>Attestation</legend>
+        <label><input type="checkbox" name="mq-status" value="attested"> attested</label>
+        <label><input type="checkbox" name="mq-status" value="unconfirmed"> unconfirmed</label>
+        <label><input type="checkbox" name="mq-status" value="disputed"> disputed</label>
+        <label><input type="checkbox" name="mq-status" value="expired"> expired</label>
+      </fieldset>
+      <label title="Attestation confidence, 0 to 100: how much of what is held about the entity is attested, from sources of good fidelity, less findings.">Confidence <input id="mq-min" type="number" min="0" max="100" value="0" style="width:4.5em"> to <input id="mq-max" type="number" min="0" max="100" value="100" style="width:4.5em"></label>
+      <label title="Whether findings (problems VeroMesh found) name the entity.">Findings <select id="mq-findings"><option value="">either</option><option value="true">with findings</option><option value="false">without</option></select></label>
+      <label id="mq-near-label" title="Only entities within the chosen steps of the planet at the centre."><input id="mq-near" type="checkbox"> around the centre</label>
+      <button class="primary" type="submit">Show matches</button>
+      <button id="mq-clear" class="secondary" type="button">Clear query</button>
+      <p class="meta">The type filters above apply too. Only fields you may see are offered.</p>
+    </form>
+    <nav id="map-trail" class="map-trail" aria-label="Centres visited" hidden></nav>
     <div class="map-wrap">
       <div id="map" class="map" aria-label="Model map"></div>
       <aside id="map-side" class="map-side">
