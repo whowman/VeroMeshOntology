@@ -55,6 +55,7 @@ from . import (
     proposals,
     publish,
     querylog,
+    standards,
     suggest,
     teams,
     usage,
@@ -969,6 +970,41 @@ def create_app(
                 headers={"Content-Disposition": f'attachment; filename="{name}.gexf"'},
             )
         raise HTTPException(422, "format must be cytoscape, json, graphml or gexf.")
+
+    def standard_out(g, fmt: str, name: str) -> Response:
+        try:
+            text, media, ext = standards.serialize(g, fmt)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return Response(
+            text, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}.{ext}"'}
+        )
+
+    @app.get("/api/v1/export/model", dependencies=need(auth.READ), tags=["export"])
+    def export_model(s: Svc, c: Cfg, who: Who, format: str = "turtle", ontology: bool = False) -> Response:
+        """The organizational model in W3C standards: every entity of the effective model as an
+        OWL 2 individual of the meta-model's classes, in RDF (``format``: turtle, jsonld, xml or nt).
+        ``ontology=true`` adds the meta-model's own OWL ontology. Personal fields the caller has no
+        need for are left out."""
+        if format not in standards.FORMATS:
+            raise HTTPException(422, f"format is one of: {', '.join(standards.FORMATS)}.")
+        resolved, _ = prov._current(s.store)
+        sees_all = who.has(*auth.PERSONAL)
+        hidden = (lambda t: frozenset()) if sees_all else (lambda t: auth.personal_fields(t, c, who))
+        g = standards.model(
+            resolved, c.instance_base, hidden, ontology_dir=c.ontology_dir if ontology else None
+        )
+        return standard_out(g, format, "veromesh-model")
+
+    @app.get("/api/v1/export/vocabulary", dependencies=need(auth.READ), tags=["export"])
+    def export_vocabulary(s: Svc, c: Cfg, format: str = "turtle") -> Response:
+        """The model's vocabulary as SKOS concept schemes: the entity types (each matched to its OWL
+        class), every list of allowed values, the business capability map and the objectives, each
+        as a hierarchy (``format``: turtle, jsonld, xml or nt)."""
+        if format not in standards.FORMATS:
+            raise HTTPException(422, f"format is one of: {', '.join(standards.FORMATS)}.")
+        resolved, _ = prov._current(s.store)
+        return standard_out(standards.vocabulary(resolved, c.instance_base), format, "veromesh-vocabulary")
 
     @app.get("/api/v1/graph/model", dependencies=need(auth.READ), tags=["model"])
     def graph_model_view(s: Svc, c: Cfg, who: Who, format: str = "cytoscape"):

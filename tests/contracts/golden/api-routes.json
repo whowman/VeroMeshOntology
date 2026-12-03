@@ -206,6 +206,25 @@
       "200"
     ]
   },
+  "GET /api/v1/export/model": {
+    "params": [
+      "format? (query)",
+      "ontology? (query)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "GET /api/v1/export/vocabulary": {
+    "params": [
+      "format? (query)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
   "GET /api/v1/fidelity": {
     "params": [
       "source? (query)"
