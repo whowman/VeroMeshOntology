@@ -406,6 +406,12 @@ def create_app(
         StaticFiles(directory=Path(__file__).parent / "static" / "admin", html=True),
         name="admin",
     )
+    # Help: one page per panel of both screens (/help/#steward-map), opened beside each panel.
+    app.mount(
+        "/help",
+        StaticFiles(directory=Path(__file__).parent / "static" / "help", html=True),
+        name="help",
+    )
     app.mount("/common", StaticFiles(directory=Path(__file__).parent / "static" / "common"), name="common")
 
     def svc(request: Request) -> VeromeshService:

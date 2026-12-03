@@ -69,6 +69,10 @@ Owners do not have to visit a screen. In a meeting they already hold (a monthly 
 
 The Meetings tab shows, for each recorded fact, how its owner was told and where it stands now: open, confirmed, disputed or stands.
 
+# Help on screen
+
+Every panel of the steward screen and of Administration has a **?** button at its top right: it opens that panel's help beside it (press **?** on the keyboard to do the same, **Esc** to close). *Open as a page* shows it on its own; all the help pages are at `/help/`, with a list of what the words mean. Hover any field, button, column heading or tile for what it is; the descriptions of the model's fields are the same ones the workbook shows.
+
 # Signing in
 
 Sign in with your organization account. What you can do depends on your role: `reader`, `steward`, `connector`, `agent` or `admin` (see the Administrator Guide).

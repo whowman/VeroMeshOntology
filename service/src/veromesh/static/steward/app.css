@@ -132,3 +132,17 @@ td.nowrap { white-space: nowrap; }
 .planet-swatch { width: 14px; height: 14px; border-radius: 50%; flex: none; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 70%, white), var(--c) 45%, color-mix(in srgb, var(--c) 45%, black)); }
 .map-refs { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: 13px; }
 .map-refs .link { padding: 0; }
+
+/* Help: the ? button on each panel and the drawer it opens (help pages: /help/). */
+section.tab { position: relative; }
+.help-btn { position: absolute; top: 0; right: 0; width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--text2); font-weight: 700; cursor: pointer; }
+.help-btn:hover, .help-btn:focus-visible { color: var(--on-teal); background: var(--teal); border-color: var(--teal); }
+section.tab > .lead:first-of-type { padding-right: 40px; }
+.help-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 50; width: min(440px, 92vw); overflow: auto; padding: 16px 22px 28px; background: var(--raised); border-left: 1px solid var(--line); box-shadow: -12px 0 32px rgba(0, 0, 0, .35); color: var(--text); font-size: 14px; line-height: 1.55; }
+.help-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.help-head .link { font-size: 22px; line-height: 1; }
+.help-page-link { color: var(--teal); font-size: 13px; }
+.help-drawer h1 { font-size: 19px; margin: 6px 0 10px; }
+.help-drawer h2 { font-size: 14px; color: var(--text2); text-transform: uppercase; letter-spacing: .05em; margin: 18px 0 6px; }
+.help-drawer li { margin: 4px 0; }
+.help-drawer kbd, .help kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); font-size: 12px; }
