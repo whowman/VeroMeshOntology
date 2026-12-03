@@ -277,6 +277,18 @@
       "422"
     ]
   },
+  "GET /api/v1/graph/confidence": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
+  "GET /api/v1/graph/fields": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
   "GET /api/v1/graph/galaxy": {
     "params": [
       "wait? (query)"
@@ -286,9 +298,30 @@
       "422"
     ]
   },
+  "GET /api/v1/graph/galaxy/{version}/around/{index}": {
+    "params": [
+      "depth? (query)",
+      "index (path)",
+      "version (path)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
   "GET /api/v1/graph/galaxy/{version}/find": {
     "params": [
       "q (query)",
+      "version (path)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "GET /api/v1/graph/galaxy/{version}/index": {
+    "params": [
+      "id (query)",
       "version (path)"
     ],
     "status": [
@@ -320,6 +353,25 @@
     "params": [
       "index (path)",
       "version (path)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "GET /api/v1/graph/galaxy/{version}/query": {
+    "params": [
+      "center? (query)",
+      "depth? (query)",
+      "findings? (query)",
+      "limit? (query)",
+      "maxConfidence? (query)",
+      "minConfidence? (query)",
+      "name? (query)",
+      "status? (query)",
+      "type? (query)",
+      "version (path)",
+      "where? (query)"
     ],
     "status": [
       "200",
@@ -1191,6 +1243,16 @@
     ]
   },
   "PUT /api/v1/governance/settings": {
+    "body": {
+      "application/json": "object"
+    },
+    "params": [],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "PUT /api/v1/graph/confidence": {
     "body": {
       "application/json": "object"
     },
