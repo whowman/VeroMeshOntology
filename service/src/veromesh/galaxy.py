@@ -60,6 +60,8 @@ BAND_GAP = 0.8  # extra space between one distance from the star and the next, i
 NEIGHBOURS_SHOWN = 2000
 LABELS_MAX = 50_000
 QUERY_MAX = 200_000
+#: The most entities an aspect (a set put at the centre of the solar view) may hold.
+ASPECT_MAX = 50_000
 
 
 # ---------------------------------------------------------------------------- importance settings
@@ -466,22 +468,42 @@ class Galaxy:
     def around(self, gi: int, depth: int = 1, limit: int = QUERY_MAX) -> dict[int, int]:
         """Galaxy indexes within ``depth`` references of ``gi`` (either direction), each with its
         distance; the centre itself at 0."""
-        start = int(self.order[gi])
-        dist = {start: 0}
-        frontier = [start]
+        dist, _ = self.around_set([gi], depth, limit)
+        return dist
+
+    def around_set(
+        self, gis: list[int], depth: int = 1, limit: int = QUERY_MAX
+    ) -> tuple[dict[int, int], dict[int, int]]:
+        """Galaxy indexes within ``depth`` references of any of ``gis`` (either direction): each
+        with its distance (the set itself at 0), and the one it was reached through (its parent,
+        nearer the set), so a picture can draw each one's line back to the set."""
+        dist: dict[int, int] = {}
+        parent: dict[int, int] = {}
+        frontier = []
+        for gi in gis:
+            i = int(self.order[gi])
+            if i not in dist:
+                dist[i] = 0
+                frontier.append(i)
         for d in range(1, depth + 1):
             nxt = []
             for i in frontier:
                 for j in self.neighbours(i).tolist():
                     if j not in dist:
                         dist[j] = d
+                        parent[j] = i
                         nxt.append(j)
                         if len(dist) > limit:
                             break
+                if len(dist) > limit:
+                    break
             frontier = nxt
             if not frontier or len(dist) > limit:
                 break
-        return {int(self.rank[i]): d for i, d in dist.items()}
+        rank = self.rank
+        return {int(rank[i]): d for i, d in dist.items()}, {
+            int(rank[j]): int(rank[i]) for j, i in parent.items()
+        }
 
     def query(
         self,
@@ -493,7 +515,7 @@ class Galaxy:
         min_conf: float = 0.0,
         max_conf: float = 1.0,
         findings: bool | None = None,
-        center: int | None = None,
+        center: int | list[int] | None = None,
         depth: int = 1,
         limit: int = QUERY_MAX,
     ) -> dict:
@@ -501,7 +523,12 @@ class Galaxy:
         containing ``name``, fields containing values (``where``), attestation status, confidence
         between ``min_conf`` and ``max_conf``, with or without findings, and within ``depth``
         references of ``center``. The caller's withheld fields are refused before this."""
-        near = self.around(center, depth) if center is not None else None
+        if center is None:
+            near = None
+        elif isinstance(center, int):
+            near = self.around(center, depth)
+        else:
+            near, _ = self.around_set(list(center), depth)
         cand = (int(self.order[gi]) for gi in near) if near is not None else range(self.count)
         name = name.strip().lower()
         want = [(f, v.strip().lower()) for f, v in where]

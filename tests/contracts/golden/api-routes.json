@@ -934,6 +934,18 @@
       "200"
     ]
   },
+  "POST /api/v1/graph/galaxy/{version}/around": {
+    "body": {
+      "application/json": "object"
+    },
+    "params": [
+      "version (path)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
   "POST /api/v1/matching/decisions": {
     "body": {
       "application/json": "object"

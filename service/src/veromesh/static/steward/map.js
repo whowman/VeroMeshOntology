@@ -340,7 +340,7 @@ const VMMap = (() => {
     const types = {};
     for (const n of m.model.elements.nodes) types[n.data.id] = n.data.label;
     await VMGalaxy.show($("#map"), mode, m.palette, {
-      detail: galaxyDetail, note, openEntity, typeLabels: types, trail: showTrail,
+      detail: galaxyDetail, note, openEntity, typeLabels: types, trail: showTrail, aspect: aspectDetail,
       depth: () => Number($("#map-steps").value || 1),
       mode: (v) => { $("#map-view").value = v; m.view = v; galaxyLegend(); },
       filtersCleared: () => setTypesUI(null),
@@ -454,11 +454,8 @@ const VMMap = (() => {
     $("#mq-where").append(span);
   }
 
-  async function runQuery(ev) {
-    if (ev) ev.preventDefault();
-    if (!isPlanets(m.view)) { $("#map-view").value = "solar"; setView("solar", true); await showGalaxy("solar"); }
-    const h = VMGalaxy.header;
-    if (!h) return;
+  // The query's conditions as API parameters.
+  function queryParams() {
     const q = new URLSearchParams();
     if (m.types) q.set("type", m.types.join(","));
     const name = $("#mq-name").value.trim();
@@ -473,10 +470,83 @@ const VMMap = (() => {
     if (lo > 0) q.set("minConfidence", String(lo / 100));
     if (hi < 100) q.set("maxConfidence", String(hi / 100));
     if ($("#mq-findings").value) q.set("findings", $("#mq-findings").value);
+    return q;
+  }
+
+  // The query in words, to name the aspect at the centre: "Systems · Criticality: critical".
+  function describeQuery() {
+    const parts = [];
+    const types = m.types ? m.types.map((t) => typeLabel(t)) : [];
+    parts.push(types.length ? types.join(", ") : "Entities");
+    const name = $("#mq-name").value.trim();
+    if (name) parts.push(`named like “${name}”`);
+    for (const c of $("#mq-where").querySelectorAll(".cond")) {
+      const [sel, val] = c.querySelectorAll("select, input");
+      if (val.value.trim()) parts.push(`${sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : sel.value}: ${val.value.trim()}`);
+    }
+    const st = [...document.querySelectorAll('input[name="mq-status"]:checked')].map((x) => x.value);
+    if (st.length) parts.push(st.join(" or "));
+    const lo = Number($("#mq-min").value || 0), hi = Number($("#mq-max").value || 100);
+    if (lo > 0 || hi < 100) parts.push(`confidence ${lo}–${hi}`);
+    if ($("#mq-findings").value) parts.push($("#mq-findings").value === "true" ? "with findings" : "without findings");
+    return parts.join(" · ");
+  }
+
+  async function ensurePlanets() {
+    if (!isPlanets(m.view)) { $("#map-view").value = "solar"; setView("solar", true); await showGalaxy("solar"); }
+    return VMGalaxy.header;
+  }
+
+  async function runQuery(ev) {
+    if (ev) ev.preventDefault();
+    const h = await ensurePlanets();
+    if (!h) return;
+    const q = queryParams();
     if ($("#mq-near").checked && VMGalaxy.centre >= 0) { q.set("center", VMGalaxy.centre); q.set("depth", $("#map-steps").value); }
     const r = await api(`/api/v1/graph/galaxy/${encodeURIComponent(h.version)}/query?${q}`);
     VMGalaxy.setQuery(r.indexes);
     note(`${count(r.total, "entity matches", "entities match")} the query${r.truncated ? `; the first ${num(r.indexes.length)} are shown` : ""}. Clear query (or Reset) shows everything again.`);
+  }
+
+  // Put the query's matches at the centre of the solar view (an aspect): the sun takes the
+  // query's name, the matches ring it, and what they relate to orbits outside. The type filters
+  // chose the matches; afterwards they choose which related entities show.
+  async function centreQuery() {
+    const h = await ensurePlanets();
+    if (!h) return;
+    const q = queryParams();
+    q.set("limit", "50000");
+    const r = await api(`/api/v1/graph/galaxy/${encodeURIComponent(h.version)}/query?${q}`);
+    if (!r.total) { note("Nothing matches the query, so there is nothing to put at the centre."); return; }
+    if (r.truncated) { say(`${num(r.total)} entities match: narrow the query to 50,000 or fewer to put them at the centre.`, "error"); return; }
+    const label = describeQuery();
+    VMGalaxy.setQuery(null);
+    setTypesUI(null);
+    await VMGalaxy.setTypes(null);
+    if (!isSolar(m.view)) { $("#map-view").value = "solar"; m.view = "solar"; }
+    await VMGalaxy.centerSet(r.indexes, label);
+  }
+
+  // The side panel for an aspect at the centre: what it is, and its members to fly to.
+  function aspectDetail(a, act) {
+    const box = $("#map-detail");
+    const h = el("h3", null, a.label);
+    h.style.textTransform = "none";
+    h.style.fontSize = "16px";
+    h.style.color = "var(--text)";
+    const lead = el("p", null, `${count(a.members.length, "entity", "entities")} at the centre; ${count(a.related, "related entity", "related entities")} in orbit.`);
+    const tip = el("p", "meta", "Click a member to fly to it; right-click any planet to put it at the centre (the trail above the map comes back here).");
+    const ul = el("ul", "map-refs");
+    for (const i of a.members.slice(0, 300)) {
+      const li = el("li");
+      const b = el("button", "link", a.names[i] || `#${i}`);
+      b.addEventListener("click", () => act.flyTo(i, true));
+      li.append(b);
+      ul.append(li);
+    }
+    const parts = [h, lead, tip, el("h3", null, "Members"), ul];
+    if (a.members.length > 300) parts.push(el("p", "meta", `…and ${num(a.members.length - 300)} more.`));
+    box.replaceChildren(...parts);
   }
 
   function clearQuery() {
@@ -598,6 +668,7 @@ const VMMap = (() => {
     $("#mq-add").addEventListener("click", addCondition);
     $("#map-query").addEventListener("submit", (e) => runQuery(e).catch((er) => say(er.message, "error")));
     $("#mq-clear").addEventListener("click", clearQuery);
+    $("#mq-centre").addEventListener("click", () => centreQuery().catch((e) => say(e.message, "error")));
     $("#map-steps").addEventListener("change", () => {
       if (VMGalaxy.centre >= 0) VMGalaxy.center(VMGalaxy.centre, { back: true, depth: Number($("#map-steps").value) }).catch((e) => say(e.message, "error"));
     });

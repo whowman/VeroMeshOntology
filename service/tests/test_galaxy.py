@@ -330,3 +330,58 @@ def test_query_refuses_personal_fields_without_need(client):
     fields = client.get(f"{API}/graph/fields", headers=READER).json()
     assert f not in {x["field"] for x in fields["people"]["fields"]}
     assert all(x["help"] for t in fields.values() for x in t["fields"])
+
+
+# ---------------------------------------------------------------- aspects: a set at the centre
+
+
+def test_around_a_set_joins_each_related_entity_to_the_set(client):
+    hd = header(client)
+    v = hd["version"]
+    systems = client.get(f"{API}/graph/galaxy/{v}/query", params={"type": "systems"}, headers=STEWARD).json()[
+        "indexes"
+    ]
+    r = client.post(
+        f"{API}/graph/galaxy/{v}/around", json={"indexes": systems, "depth": 1}, headers=STEWARD
+    ).json()
+    assert r["members"] == len(systems)
+    rows = list(zip(r["indexes"], r["distance"], r["parent"], strict=True))
+    assert {i for i, d, _ in rows if d == 0} == set(systems)
+    # Every related entity hangs from a member, and is one of that member's references.
+    for i, d, p in rows:
+        if d == 0:
+            assert p == -1
+            continue
+        assert d == 1 and p in systems
+        refs = client.get(f"{API}/graph/galaxy/{v}/nodes/{p}", headers=STEWARD).json()["references"]
+        assert i in {x["index"] for x in refs}
+    assert set(r["names"]) == {str(i) for i in systems}
+
+
+def test_around_a_set_with_types_hangs_each_from_the_nearest_shown(client):
+    hd = header(client)
+    v = hd["version"]
+    systems = client.get(f"{API}/graph/galaxy/{v}/query", params={"type": "systems"}, headers=STEWARD).json()[
+        "indexes"
+    ]
+    r = client.post(
+        f"{API}/graph/galaxy/{v}/around",
+        json={"indexes": systems, "depth": 2, "types": ["kpis"]},
+        headers=STEWARD,
+    ).json()
+    n = nodes(client, hd)
+    kpis = hd["types"].index("kpis")
+    shown = set(r["indexes"])
+    for i, d, p in zip(r["indexes"], r["distance"], r["parent"], strict=True):
+        if d:
+            assert n["type"][i] == kpis
+            assert p in shown  # never an entity the filter hid
+
+
+def test_around_a_set_refuses_bad_input(client):
+    v = header(client)["version"]
+    post = lambda body: client.post(f"{API}/graph/galaxy/{v}/around", json=body, headers=STEWARD).status_code  # noqa: E731
+    assert post({"indexes": []}) == 422
+    assert post({"indexes": [0], "depth": 9}) == 422
+    assert post({"indexes": [0], "types": ["nope"]}) == 422
+    assert post({"indexes": [10**6]}) == 404

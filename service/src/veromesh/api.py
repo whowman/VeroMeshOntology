@@ -11,6 +11,7 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated
 
+import numpy as np
 from datahub.configuration.common import OperationalError
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
@@ -1181,6 +1182,54 @@ def create_app(
             raise HTTPException(404, "No such node.")
         near = g.around(index, depth)
         return {"center": index, "depth": depth, "indexes": list(near), "distance": list(near.values())}
+
+    @app.post("/api/v1/graph/galaxy/{version}/around", dependencies=need(auth.READ), tags=["model"])
+    def galaxy_around_set(s: Svc, c: Cfg, who: Who, version: str, body: Annotated[dict, Body()]) -> dict:
+        """What is related to a set of nodes (an aspect, such as a query's matches, put at the
+        centre of the solar view): ``{"indexes": [...], "depth": 1-4, "types": [...]}``. Answers
+        the set (distance 0) and everything within ``depth`` references of any of it, of
+        ``types`` if given, each with its distance and the shown node it hangs from (``parent``:
+        a member of the set, or a related node nearer it), so each can be drawn joined to the set."""
+        g = galaxy_at(s, c, who, version)
+        members = body.get("indexes")
+        if not isinstance(members, list) or not members or not all(isinstance(i, int) for i in members):
+            raise HTTPException(422, "indexes is a list of node indexes.")
+        if len(members) > galaxy.ASPECT_MAX:
+            raise HTTPException(
+                422, f"An aspect holds at most {galaxy.ASPECT_MAX:,} entities; narrow the query."
+            )
+        if any(not 0 <= i < g.count for i in members):
+            raise HTTPException(404, "No such node.")
+        depth = body.get("depth", 1)
+        if not isinstance(depth, int) or not 1 <= depth <= 4:
+            raise HTTPException(422, "depth is 1 to 4.")
+        types = set(body.get("types") or [])
+        bad = types - set(graph.node_types())
+        if bad:
+            raise HTTPException(422, f"Not entity types on the map: {', '.join(sorted(bad))}.")
+        dist, parent = g.around_set(members, depth)
+        if types:
+            ti = {t: k for k, t in enumerate(g.header["types"])}
+            want = {ti[t] for t in types if t in ti}
+            kind = np.frombuffer(g.packed, np.uint8, g.count, 11 * g.count)
+            dist = {i: d for i, d in dist.items() if d == 0 or int(kind[i]) in want}
+        shown = {}
+        for i, d in dist.items():
+            if d == 0:
+                continue
+            p = parent.get(i)
+            while p is not None and p not in dist:
+                p = parent.get(p)
+            shown[i] = p
+        keys = list(dist)
+        return {
+            "indexes": keys,
+            "distance": [dist[i] for i in keys],
+            "parent": [shown.get(i, -1) if dist[i] else -1 for i in keys],
+            "members": len(set(members)),
+            # The first members' names, for the side panel's list.
+            "names": {i: g.labels(i, 1)[0] for i in list(dict.fromkeys(members))[:300]},
+        }
 
     @app.get("/api/v1/graph/galaxy/{version}/query", dependencies=need(auth.READ), tags=["model"])
     def galaxy_query(

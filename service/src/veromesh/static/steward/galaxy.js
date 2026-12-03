@@ -24,6 +24,7 @@ const VMGalaxy = (() => {
     names: new Map(), loading: new Set(), selected: -1, frame: 0, poll: null, ro: null, rules: null,
     conf: null, posS: null, base: null, vis: null, center: -1, trail: [], types: null, query: null,
     shown: null, depth: 1, sun: null, orbits: null, R: null, down: null, near: null,
+    aspect: null, parent: null, focusOf: null,
   };
   // The solar view comes flat (solar) or as a sphere to fly around (solar3d); the galaxy flat (2d) or in 3D.
   const solar = () => s.mode === "solar" || s.mode === "solar3d";
@@ -168,6 +169,7 @@ const VMGalaxy = (() => {
     Object.assign(s, {
       header: h, n, pos2, pos3, size, seed, type, status, finds, star, conf, base, vis: base.slice(),
       posS: new Float32Array(3 * n), names: new Map(), selected: -1, center: -1, trail: [], shown: null, near: null,
+      aspect: null, parent: null, focusOf: null,
     });
   }
 
@@ -242,10 +244,25 @@ const VMGalaxy = (() => {
   function solarLayout() {
     const n = s.n, pos = s.posS, vis = s.base;
     const counts = new Float64Array(16), inBand = new Float64Array(BANDS.length);
-    let shown = 0;
-    for (let i = 0; i < n; i++) if (vis[i] > 0) { counts[s.type[i]]++; inBand[bandOf(s.conf[i])]++; shown++; }
-    const R1 = Math.max(40, Math.sqrt((14 * Math.max(shown, 1)) / Math.PI) * 1.15);
-    const R0 = 0.16 * R1;
+    // An aspect's members (when drawn) ring the sun; they take no part in the sectors and bands.
+    const member = s.aspect && !s.aspect.folded ? new Uint8Array(n) : null;
+    if (member) for (const i of s.aspect.members) member[i] = 1;
+    let shown = 0, inner = 0;
+    for (let i = 0; i < n; i++) {
+      if (vis[i] <= 0) continue;
+      if (member && member[i]) { inner++; continue; }
+      counts[s.type[i]]++; inBand[bandOf(s.conf[i])]++; shown++;
+    }
+    const R1 = Math.max(40, Math.sqrt((14 * Math.max(shown + inner, 1)) / Math.PI) * 1.15);
+    // How large planets are drawn here (as sizeK), so rings and names leave room for them.
+    const k = Math.min(4, Math.max(1, Math.sqrt((Math.PI * R1 * R1) / Math.max(shown + inner, 1)) / 4));
+    let R0 = 0.16 * R1;
+    let zoneIn = 0, zoneOut = 0;
+    if (inner) {
+      zoneIn = 0.17 * R1;
+      zoneOut = Math.max(zoneIn + 4 * k, Math.sqrt(zoneIn * zoneIn + (inner * 9 * k * k) / Math.PI));
+      R0 = zoneOut + 0.04 * R1;
+    }
     // Band edges by area: an empty band keeps a thin ring of its own, so the order still reads.
     const floor = Math.max(1, shown * 0.04);
     const weights = Array.from(inBand, (c) => c + floor);
@@ -253,7 +270,7 @@ const VMGalaxy = (() => {
     const edges = [R0];
     let cum = 0;
     for (const w of weights) { cum += w; edges.push(Math.sqrt(R0 * R0 + (R1 * R1 - R0 * R0) * (cum / all))); }
-    s.R = { R0, R1, sun: 0.11 * R1, edges, inBand };
+    s.R = { R0, R1, sun: 0.11 * R1, edges, inBand, inner: inner ? [zoneIn, zoneOut] : null };
     const minShare = 0.035;
     const typeShare = Array.from(counts, (c) => (c ? Math.max(c / Math.max(shown, 1), minShare) : 0));
     const total = typeShare.reduce((a, b) => a + b, 0) || 1;
@@ -261,9 +278,8 @@ const VMGalaxy = (() => {
     let a = Math.PI / 2;
     for (let t = 0; t < 16; t++) { width[t] = (typeShare[t] / total) * Math.PI * 2; start[t] = a; a += width[t]; }
     const reach = new Float64Array(16);
-    // How large planets are drawn here (as sizeK), so a type's name clears their edge, not their centre.
-    const k = Math.min(4, Math.max(1, Math.sqrt((Math.PI * R1 * R1) / Math.max(shown, 1)) / 4));
     for (let i = 0; i < n; i++) {
+      if (member && member[i]) continue;
       const t = s.type[i], sd = s.seed[i];
       // A sliver between types (at most about a degree), so the circle closes even when one
       // type has nearly all of it.
@@ -285,7 +301,19 @@ const VMGalaxy = (() => {
       const edge = r + s.size[i] * k * 1.3;
       if (vis[i] > 0 && edge > reach[t]) reach[t] = edge;
     }
-    if (s.center >= 0) { pos[3 * s.center] = 0; pos[3 * s.center + 1] = 0; }
+    if (s.center >= 0) { pos[3 * s.center] = 0; pos[3 * s.center + 1] = 0; pos[3 * s.center + 2] = 0; }
+    if (member) {
+      // Members evenly round the sun, grouped by type; a few sit on one ring, many fill the zone.
+      const list = s.aspect.members.filter((i) => vis[i] > 0).sort((x, y) => s.type[x] - s.type[y] || s.seed[x] - s.seed[y]);
+      list.forEach((i, j) => {
+        const ang = Math.PI / 2 + (2 * Math.PI * j) / list.length;
+        const r = list.length <= 24 ? (zoneIn + zoneOut) / 2 : Math.sqrt(zoneIn * zoneIn + (zoneOut * zoneOut - zoneIn * zoneIn) * mix(i));
+        const lat = s.mode === "solar3d" ? Math.asin(2 * mix(i + 104729) - 1) * 0.88 : 0;
+        pos[3 * i] = r * Math.cos(lat) * Math.cos(ang);
+        pos[3 * i + 1] = r * Math.cos(lat) * Math.sin(ang);
+        pos[3 * i + 2] = r * Math.sin(lat);
+      });
+    }
     s.sectors = Array.from(counts, (c, t) => (c ? { t, from: start[t], width: width[t], count: c, reach: reach[t] } : null)).filter(Boolean);
   }
 
@@ -321,7 +349,12 @@ const VMGalaxy = (() => {
     for (const o of [s.sun, s.orbits]) if (o) { s.scene.remove(o); o.traverse((x) => { if (x.geometry) x.geometry.dispose(); if (x.material) { if (x.material.map) x.material.map.dispose(); x.material.dispose(); } }); }
     s.sun = s.orbits = null;
     if (!solar()) return;
-    const colour = s.center >= 0 ? (s.palette.types[s.header.types[s.type[s.center]]] || s.palette.text) : (s.palette.sun || "#E8A84A");
+    let colour = s.palette.sun || "#E8A84A";
+    if (s.center >= 0) colour = s.palette.types[s.header.types[s.type[s.center]]] || s.palette.text;
+    else if (s.aspect) {
+      const kinds = new Set(s.aspect.members.map((i) => s.type[i]));
+      if (kinds.size === 1) colour = s.palette.types[s.header.types[[...kinds][0]]] || colour;
+    }
     const sun = new T.Sprite(new T.SpriteMaterial({ map: sunTexture(colour), transparent: true, depthWrite: false }));
     sun.scale.set(s.R.sun * 4, s.R.sun * 4, 1);
     sun.renderOrder = -2;
@@ -336,16 +369,25 @@ const VMGalaxy = (() => {
       geo.setAttribute("position", new T.BufferAttribute(new Float32Array(pts), 3));
       g.add(new T.Line(geo, mat));
     }
-    if (s.center >= 0 && s.near) {
-      const direct = [];
-      for (const [gi, d] of s.near) if (d === 1 && s.base[gi] > 0) direct.push(gi);
-      if (direct.length && direct.length <= 5000) {
-        const p = new Float32Array(direct.length * 6);
-        const flat = s.mode === "solar";
-        direct.forEach((gi, k) => p.set([0, 0, flat ? -0.5 : 0, s.posS[3 * gi], s.posS[3 * gi + 1], flat ? -0.5 : s.posS[3 * gi + 2]], 6 * k));
+    if (s.focusOf && s.near) {
+      // Each related planet joined to what it hangs from: a member of the aspect, the entity at
+      // the centre (the sun), or a related planet nearer the centre.
+      const segs = [];
+      const flat = s.mode === "solar";
+      const z = (gi) => (flat ? -0.5 : s.posS[3 * gi + 2]);
+      for (const [gi, d] of s.near) {
+        if (d < 1 || s.base[gi] <= 0) continue;
+        const p = s.parent && s.parent.get(gi);
+        const toSun = p === undefined || p === s.center || s.base[p] <= 0;
+        segs.push(s.posS[3 * gi], s.posS[3 * gi + 1], z(gi));
+        if (toSun) segs.push(0, 0, flat ? -0.5 : 0);
+        else segs.push(s.posS[3 * p], s.posS[3 * p + 1], z(p));
+        if (segs.length >= 6 * 5000) break;
+      }
+      if (segs.length) {
         const geo = new T.BufferGeometry();
-        geo.setAttribute("position", new T.BufferAttribute(p, 3));
-        const opacity = 0.3 * Math.min(1, Math.sqrt(40 / direct.length));
+        geo.setAttribute("position", new T.BufferAttribute(new Float32Array(segs), 3));
+        const opacity = 0.3 * Math.min(1, Math.sqrt(40 / (segs.length / 6)));
         g.add(new T.LineSegments(geo, new T.LineBasicMaterial({ color: hex(colour), transparent: true, opacity })));
       }
     }
@@ -655,7 +697,7 @@ const VMGalaxy = (() => {
     };
     const sun = P(0, 0, 0, s.R.sun);
     if (sun) {
-      const t = s.center >= 0 ? (want(s.center) || "…") : "The organization";
+      const t = s.center >= 0 ? (want(s.center) || "…") : s.aspect ? `${s.aspect.label} · ${num(s.aspect.members.length)}` : "The organization";
       put("sun", t, sun[0], sun[1] + sun[2] * 1.3 + 18, t.length * 8, 18);
     }
     // Each band's name on its ring, at the top (where it is not hidden by the sun's name).
@@ -720,18 +762,21 @@ const VMGalaxy = (() => {
     const types = s.types ? new Set(s.types.map((t) => s.header.types.indexOf(t))) : null;
     const inQuery = s.query ? new Uint8Array(n) : null;
     if (inQuery) for (const i of s.query) inQuery[i] = 1;
-    const near = s.center >= 0 && s.near ? new Uint8Array(n) : null;
+    const near = s.focusOf && s.near ? new Uint8Array(n) : null;
     if (near) for (const gi of s.near.keys()) near[gi] = 1;
     const shown = [];
     for (let i = 0; i < n; i++) {
       let v = 1;
       if (near && !near[i]) v = 0;
-      else if (types && !types.has(s.type[i]) && i !== s.center) v = 0;
+      // With something at the centre the server has already kept only related entities of the
+      // chosen types (an aspect's own members stay, whatever their type).
+      else if (!near && types && !types.has(s.type[i])) v = 0;
       if (v && inQuery && !inQuery[i] && i !== s.center) v = 0;
       base[i] = v;
       if (v && (near || types || inQuery)) shown.push(i);
     }
     if (solar() && s.center >= 0) base[s.center] = 0; // it is the sun
+    if (solar() && s.aspect && s.aspect.folded) for (const i of s.aspect.members) base[i] = 0;
     s.shown = near || types || inQuery ? shown : null;
     dim();
   }
@@ -772,26 +817,45 @@ const VMGalaxy = (() => {
 
   // Make planet i the centre: in the solar view it becomes the sun, with what it is related to in
   // orbit (only the chosen types when type filters are on); the galaxy views switch to it.
-  async function center(i, opts) {
+  // Above this many, an aspect's members fold into its sun (their number shown) and only what
+  // they relate to orbits; below it each member is drawn in a ring round the sun.
+  const ASPECT_DRAWN = 2000;
+
+  // Make planet i the centre: in the solar view it becomes the sun, with what it is related to in
+  // orbit (only the chosen types when type filters are on); the galaxy views switch to it.
+  function center(i, opts) {
+    return focus({ index: i }, opts);
+  }
+
+  // Make a set of planets (an aspect, such as a query's matches) the centre: the sun takes the
+  // aspect's name, its members ring it, and what any of them is related to orbits outside.
+  function centerSet(members, label, opts) {
+    return focus({ members: Array.from(new Set(members)), label }, opts);
+  }
+
+  async function focus(f, opts) {
     const v = s.header.version;
     const depth = (opts && opts.depth) || (s.hooks.depth && s.hooks.depth()) || s.depth || 1;
-    let near;
-    if (s.types) {
-      const q = await api(`/api/v1/graph/galaxy/${encodeURIComponent(v)}/query?center=${i}&depth=${depth}&type=${encodeURIComponent(s.types.join(","))}`);
-      near = new Map(q.indexes.map((gi) => [gi, 1]));
-      const a = await api(`/api/v1/graph/galaxy/${encodeURIComponent(v)}/around/${i}?depth=1`);
-      for (let k = 0; k < a.indexes.length; k++) if (near.has(a.indexes[k])) near.set(a.indexes[k], a.distance[k]);
-      near.set(i, 0);
-    } else {
-      const a = await api(`/api/v1/graph/galaxy/${encodeURIComponent(v)}/around/${i}?depth=${depth}`);
-      near = new Map(a.indexes.map((gi, k) => [gi, a.distance[k]]));
-    }
-    if (nameOf(i) == null) await one(i).catch(() => {});
+    const members = f.members || [f.index];
+    const r = await api(`/api/v1/graph/galaxy/${encodeURIComponent(v)}/around`, {
+      method: "POST",
+      body: { indexes: members, depth, types: s.types || [] },
+    });
+    if (f.index !== undefined && nameOf(f.index) == null) await one(f.index).catch(() => {});
     if (s.header.version !== v) return;
-    if (!(opts && opts.back)) { if (s.center >= 0) s.trail.push(s.center); }
-    s.center = i;
-    s.near = near;
+    for (const [i, n] of Object.entries(r.names || {})) if (nameOf(Number(i)) == null) s.names.set(`#${i}`, [n]);
+    if (!(opts && opts.back) && s.focusOf) s.trail.push(s.focusOf);
+    s.focusOf = f;
+    s.near = new Map(r.indexes.map((gi, k) => [gi, r.distance[k]]));
+    s.parent = new Map(r.indexes.map((gi, k) => [gi, r.parent[k]]).filter(([, p]) => p >= 0));
     s.depth = depth;
+    if (f.members) {
+      s.center = -1;
+      s.aspect = { members: f.members, label: f.label, folded: f.members.length > ASPECT_DRAWN, names: r.names || {} };
+    } else {
+      s.center = f.index;
+      s.aspect = null;
+    }
     if (!solar()) {
       s.mode = s.mode === "3d" ? "solar3d" : "solar";
       if (s.hooks.mode) s.hooks.mode(s.mode);
@@ -803,28 +867,36 @@ const VMGalaxy = (() => {
       relayout();
     }
     if (s.hooks.trail) s.hooks.trail(trail());
+    const related = s.near.size - members.length;
+    const what = f.members ? `${f.label} (${count(members.length, "entity", "entities")})` : want(f.index) || "This entity";
     s.hooks.note(
-      `${want(i) || "This entity"} at the centre: ${count(near.size - 1, "related entity", "related entities")}` +
-        (s.types ? " of the chosen types" : "") + ` within ${depth} ${depth === 1 ? "step" : "steps"}. Closer is more confident. Reset returns to the whole organization.`,
+      `${what} at the centre: ${count(related, "related entity", "related entities")}` +
+        (s.types ? " of the chosen types" : "") +
+        ` within ${depth} ${depth === 1 ? "step" : "steps"}. Closer is more confident.` +
+        (s.aspect && s.aspect.folded ? ` Over ${num(ASPECT_DRAWN)} members, so they are folded into the sun; their list is on the right.` : "") +
+        " Reset returns to the whole organization.",
     );
-    select(i);
+    if (f.members) {
+      unselect();
+      if (s.hooks.aspect) s.hooks.aspect({ label: f.label, members: f.members, names: r.names || {}, related }, { flyTo, select, center });
+    } else select(f.index);
   }
 
   function trail() {
-    return s.trail.concat(s.center >= 0 ? [s.center] : []).map((i) => ({ index: i, name: nameOf(i) || "…" }));
+    const name = (f) => (f.members ? f.label : nameOf(f.index) || "…");
+    return s.trail.concat(s.focusOf ? [s.focusOf] : []).map((f) => ({ name: name(f) }));
   }
 
   // Back to an earlier centre in the trail.
   async function back(k) {
-    const t = s.trail.slice(0, k);
-    const i = s.trail[k];
-    s.trail = t;
-    await center(i, { back: true });
+    const f = s.trail[k];
+    s.trail = s.trail.slice(0, k);
+    await focus(f, { back: true });
   }
 
   function setTypes(types) {
     s.types = types && types.length ? types.slice() : null;
-    if (s.center >= 0) return center(s.center, { back: true });
+    if (s.focusOf) return focus(s.focusOf, { back: true });
     applyVisibility();
     relayout();
     redraw();
@@ -841,7 +913,7 @@ const VMGalaxy = (() => {
 
   // Back to the start: the whole organization, no filters, nothing selected.
   function reset() {
-    Object.assign(s, { center: -1, near: null, trail: [], types: null, query: null, depth: 1 });
+    Object.assign(s, { center: -1, near: null, trail: [], types: null, query: null, depth: 1, aspect: null, parent: null, focusOf: null });
     unselect();
     applyVisibility();
     if (solar()) relayout(); else fit();
@@ -898,7 +970,7 @@ const VMGalaxy = (() => {
     if (s.vis[i] < 0.01 && !(solar() && i === s.center)) {
       // Filtered out: show everything again so the planet can be seen.
       Object.assign(s, { types: null, query: null });
-      if (s.center >= 0 && !(s.near && s.near.has(i))) Object.assign(s, { center: -1, near: null, trail: [] });
+      if (s.focusOf && !(s.near && s.near.has(i))) Object.assign(s, { center: -1, near: null, trail: [], aspect: null, parent: null, focusOf: null });
       applyVisibility();
       relayout();
       if (s.hooks.filtersCleared) s.hooks.filtersCleared();
@@ -969,7 +1041,7 @@ const VMGalaxy = (() => {
     await load();
     if (was === s.header.version) {
       // Same model: keep the centre, filters and query across a change of view.
-      if (mode !== "solar" && mode !== "solar3d" && s.center >= 0) Object.assign(s, { center: -1, near: null, trail: [] });
+      if (mode !== "solar" && mode !== "solar3d" && s.focusOf) Object.assign(s, { center: -1, near: null, trail: [], aspect: null, parent: null, focusOf: null });
       applyVisibility();
       if (hooks.trail) hooks.trail(trail());
     }
@@ -991,7 +1063,7 @@ const VMGalaxy = (() => {
   }
 
   return {
-    show, stop, find, flyTo, select, center, back, reset, setTypes, setQuery, hasFilters,
+    show, stop, find, flyTo, select, center, centerSet, back, reset, setTypes, setQuery, hasFilters,
     available: () => !!T,
     get header() { return s.header; },
     get centre() { return s.center; },
