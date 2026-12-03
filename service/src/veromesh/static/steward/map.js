@@ -630,6 +630,23 @@ const VMMap = (() => {
 
   async function download(fmt) {
     let url;
+    const std = { "owl-turtle": ["model", "turtle", "ttl"], "owl-jsonld": ["model", "jsonld", "jsonld"], "owl-xml": ["model", "xml", "rdf"], skos: ["vocabulary", "turtle", "ttl"] }[fmt];
+    if (std) {
+      url = `/api/v1/export/${std[0]}?format=${std[1]}`;
+      const headers = {};
+      const t = token();
+      if (t) headers.Authorization = "Bearer " + t;
+      const r = await fetch(url, { headers });
+      if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+      const a = el("a");
+      a.href = URL.createObjectURL(await r.blob());
+      a.download = `veromesh-${std[0]}.${std[2]}`;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      return;
+    }
     if (m.view === "model") url = `/api/v1/graph/model?format=${fmt}`;
     else if (m.view === "entity" && m.focus) url = `/api/v1/graph?focus=${encodeURIComponent(m.focus.type + "/" + m.focus.id)}&depth=${m.focus.depth}&limit=2000&format=${fmt}`;
     else url = `/api/v1/graph?limit=50000&format=${fmt}`;

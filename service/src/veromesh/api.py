@@ -981,7 +981,57 @@ def create_app(
             text, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}.{ext}"'}
         )
 
-    @app.get("/api/v1/export/model", dependencies=need(auth.READ), tags=["export"])
+    @app.post("/api/v1/import/standards", dependencies=need(auth.STEWARD_OR_CONNECTOR), tags=["standards"])
+    async def import_standards(
+        request: Request,
+        s: Svc,
+        c: Cfg,
+        source: str,
+        format: str = "turtle",
+        skosAs: str | None = None,
+        preview: bool = False,
+    ) -> dict:
+        """Read an ontology, vocabulary or taxonomy the organization already holds, in OWL 2 / RDF
+        or SKOS (the body; ``format``: turtle, jsonld, xml or nt), into the model as ``source``.
+        Individuals of the meta-model's classes, or of the organization's own classes declared
+        subclasses or equivalents of them, become entities; a SKOS concept scheme becomes a
+        hierarchy of ``skosAs`` (capabilities, objectives or processes). What fits no type is
+        reported, not loaded, for a steward to place.
+
+        ``preview=true`` only reports. Otherwise a changeset is opened (merge) with the items, to
+        validate and commit as usual (``/api/v1/changesets/{id}/validate``, ``/commit``): every
+        fact keeps its source and waits for its owners' attestation like any connector's."""
+        text = (await request.body()).decode("utf-8", errors="replace")
+        if not text.strip():
+            raise HTTPException(422, "Send the ontology as the request body.")
+        try:
+            g = standards.parse(text, format)
+            got = standards.read(g, c.instance_base, skos_as=skosAs)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        out = {k: v for k, v in got.items() if k != "items"}
+        out["items"] = len(got["items"])
+        out["triples"] = len(g)
+        if preview or not got["items"]:
+            out["preview"] = got["items"][:50]
+            return out
+        try:
+            cs = changesets.create(
+                s.store,
+                source=source,
+                mode="merge",
+                kind="api",
+                description=f"Standards import ({format})",
+                connector="standards",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        changesets.add_items(s.store, cs["id"], got["items"])
+        out["changeset"] = cs["id"]
+        out["next"] = f"Validate and commit: /api/v1/changesets/{cs['id']}/validate, then /commit."
+        return out
+
+    @app.get("/api/v1/export/model", dependencies=need(auth.READ), tags=["standards"])
     def export_model(s: Svc, c: Cfg, who: Who, format: str = "turtle", ontology: bool = False) -> Response:
         """The organizational model in W3C standards: every entity of the effective model as an
         OWL 2 individual of the meta-model's classes, in RDF (``format``: turtle, jsonld, xml or nt).
@@ -997,7 +1047,7 @@ def create_app(
         )
         return standard_out(g, format, "veromesh-model")
 
-    @app.get("/api/v1/export/vocabulary", dependencies=need(auth.READ), tags=["export"])
+    @app.get("/api/v1/export/vocabulary", dependencies=need(auth.READ), tags=["standards"])
     def export_vocabulary(s: Svc, c: Cfg, format: str = "turtle") -> Response:
         """The model's vocabulary as SKOS concept schemes: the entity types (each matched to its OWL
         class), every list of allowed values, the business capability map and the objectives, each

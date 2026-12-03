@@ -126,3 +126,86 @@ def test_a_bad_format_is_refused(client):
         r = client.get(f"{API}/export/{path}", params={"format": "csv"}, headers=STEWARD)
         assert r.status_code == 422
         assert "turtle" in json.dumps(r.json())
+
+
+# ---------------------------------------------------------------- import
+
+CONNECTOR = h(token(roles=("VeroMesh.Connector",), idtyp="app", scp=None, name=None))
+ACME = """
+@prefix ex: <https://acme.example/ont#> . @prefix org: <https://veromesh.ai/ontology/org#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+ex:Application a owl:Class ; rdfs:subClassOf org:System ; rdfs:label "Application" .
+ex:Treasury a ex:Application ; rdfs:label "Treasury workstation" ; ex:vendor "Kyriba" .
+ex:Vendor a owl:Class ; rdfs:label "Vendor" .
+ex:Kyriba a ex:Vendor .
+ex:caps a skos:ConceptScheme ; skos:prefLabel "Acme capability map"@en .
+ex:Finance a skos:Concept ; skos:inScheme ex:caps ; skos:prefLabel "Finance"@en .
+ex:CashManagement a skos:Concept ; skos:inScheme ex:caps ; skos:prefLabel "Cash management"@en ;
+    skos:broader ex:Finance ; skos:definition "Managing the organization's cash positions."@en .
+"""
+
+
+def imp(client, body, who=CONNECTOR, **params):
+    params = {"source": "acme-ontology", **params}
+    return client.post(f"{API}/import/standards", params=params, content=body.encode(), headers=who)
+
+
+def test_our_own_export_reads_back_as_the_same_entities(client):
+    exported = client.get(f"{API}/export/model", headers=STEWARD).text
+    r = imp(client, exported, preview="true")
+    assert r.status_code == 200, r.text
+    got = r.json()
+    assert not got["unmapped"]["classes"]
+    # Every entity of the model, with the same type and ID (rows without their own ID: the same
+    # number of them); names too.
+    back = standards.read(parse(exported), settings().instance_base)["items"]
+    resolved, _ = __import__("veromesh.provenance", fromlist=["_current"])._current(
+        client.app.state.service.store
+    )
+    keyed = {t for t, sh in entities.TYPES.items() if sh.keyed}
+    assert {(i["type"], i["entity"]["id"]) for i in back if i["type"] in keyed} == {
+        k for k in resolved if k[0] in keyed
+    }
+    rows = [i for i in back if i["type"] not in keyed]
+    assert rows and all("id" not in i["entity"] for i in rows)
+    names = {(i["type"], i["entity"]["id"]): i["entity"].get("name") for i in back if i["type"] in keyed}
+    for key, r in resolved.items():
+        if key in names and r.values.get("name"):
+            assert names[key] == r.values["name"]
+
+
+def test_customer_classes_and_a_skos_map_come_in_through_a_changeset(client):
+    r = imp(client, ACME, preview="true", skosAs="capabilities")
+    got = r.json()
+    assert got["mapped"] == {"systems": 1, "capabilities": 2}
+    assert got["classesMapped"] == {"https://acme.example/ont#Application": "systems"}
+    unmapped = got["unmapped"]
+    assert [c["iri"] for c in unmapped["classes"]] == ["https://acme.example/ont#Vendor"]
+    assert {p["iri"] for p in unmapped["properties"]} == {"https://acme.example/ont#vendor"}
+    assert "changeset" not in got
+    # Loaded: a changeset, then the usual validate and commit; the facts wait for attestation.
+    got = imp(client, ACME, skosAs="capabilities").json()
+    cs = got["changeset"]
+    assert client.post(f"{API}/changesets/{cs}/validate", headers=CONNECTOR).status_code == 200
+    assert client.post(f"{API}/changesets/{cs}/commit", headers=CONNECTOR).status_code == 200
+    cash = client.get(f"{API}/capabilities/CashManagement", headers=STEWARD).json()
+    assert cash["name"] == "Cash management"
+    key = entities.field_key(entities.TYPES["capabilities"].col("Parent capability"))
+    assert cash[key] in ("Finance", ["Finance"])
+    assert client.get(f"{API}/systems/Treasury", headers=STEWARD).json()["name"] == "Treasury workstation"
+
+
+def test_skos_without_a_type_is_reported_not_loaded(client):
+    got = imp(client, ACME, preview="true").json()
+    assert "capabilities" not in got["mapped"]
+    assert got["unmapped"]["concepts"] == 2
+    assert got["unmapped"]["schemes"] == ["https://acme.example/ont#caps"]
+
+
+def test_import_is_for_stewards_and_connectors_and_checks_its_input(client):
+    assert imp(client, ACME, who=READER, preview="true").status_code == 403
+    assert imp(client, ACME, format="csv").status_code == 422
+    assert imp(client, "this is not turtle {").status_code == 422
+    assert imp(client, ACME, skosAs="people").status_code == 422
+    assert imp(client, "   ").status_code == 422

@@ -67,11 +67,15 @@
       </span>
       <button id="map-reset" class="secondary" type="button" title="Back to the start: the whole organization in the solar view, no filters, nothing selected.">Reset</button>
       <span class="spacer"></span>
-      <label title="Download what the map shows, for other graph tools.">Download <select id="map-download">
+      <label title="Download what the map shows, for graph tools (Cytoscape, yEd, Gephi); or the whole model in W3C standards (OWL 2 / RDF, SKOS) for ontology editors and knowledge graphs. Personal details you may not see are left out.">Download <select id="map-download">
         <option value="">…</option>
         <option value="cytoscape">Cytoscape (JSON)</option>
         <option value="graphml">GraphML (yEd, Gephi, Cytoscape)</option>
         <option value="gexf">GEXF (Gephi)</option>
+        <option value="owl-turtle">The whole model: OWL 2 / RDF (Turtle)</option>
+        <option value="owl-jsonld">The whole model: OWL 2 / RDF (JSON-LD)</option>
+        <option value="owl-xml">The whole model: OWL 2 / RDF (RDF/XML)</option>
+        <option value="skos">The vocabulary and capability map: SKOS (Turtle)</option>
       </select></label>
     </div>
     <form id="map-query" class="map-query" hidden>
