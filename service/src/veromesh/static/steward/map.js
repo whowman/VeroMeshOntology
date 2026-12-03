@@ -586,6 +586,9 @@ const VMMap = (() => {
     m.fields = await api("/api/v1/graph/fields").catch(() => ({}));
     for (const t of types) if (m.fields[t.id]) t.help = m.fields[t.id].help;
     buildTypeFilter();
+    // The type list closes on a click anywhere else, or Esc, like any drop-down.
+    document.addEventListener("click", (e) => { const d = $("#map-types"); if (d.open && !d.contains(e.target)) d.open = false; });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#map-types").open = false; });
     $("#map-reset").addEventListener("click", reset);
     $("#map-query-open").addEventListener("click", () => {
       $("#map-query").hidden = !$("#map-query").hidden;

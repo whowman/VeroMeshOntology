@@ -215,39 +215,69 @@ const VMGalaxy = (() => {
 
   // ---------------------------------------------------------------- the solar view
 
-  // Each type gets a sector of the sky in proportion to the square root of how many of it are
-  // shown; within it, a planet's angle comes from its seed and its distance from the sun from its
-  // confidence: the higher, the closer.
+  // Distance from the sun: the confidence bands (high nearest, then good, moderate, low), each
+  // given room in proportion to how many planets are in it, so planets stay evenly spaced even
+  // when most of them share one band (as when little is attested yet). Within its band a planet
+  // sits by its confidence, spread across the band's width. Each type gets a slice of the sky in
+  // proportion to how many of it are shown, never less than a sliver.
+  // A number from 0 to 1 for planet i, independent of its seed (which sets its angle): the
+  // 32-bit finaliser of MurmurHash3. Two simple multiplicative hashes of i are correlated and lay
+  // planets out on a spiral.
+  function mix(i) {
+    let h = (i + 0x9e3779b9) | 0;
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  }
+
+  function bandOf(c) {
+    for (let b = 0; b < BANDS.length; b++) if (c >= BANDS[b][0]) return b;
+    return BANDS.length - 1;
+  }
+
   function solarLayout() {
     const n = s.n, pos = s.posS, vis = s.base;
-    const counts = new Float64Array(16);
+    const counts = new Float64Array(16), inBand = new Float64Array(BANDS.length);
     let shown = 0;
-    for (let i = 0; i < n; i++) if (vis[i] > 0) { counts[s.type[i]]++; shown++; }
+    for (let i = 0; i < n; i++) if (vis[i] > 0) { counts[s.type[i]]++; inBand[bandOf(s.conf[i])]++; shown++; }
     const R1 = Math.max(40, Math.sqrt((14 * Math.max(shown, 1)) / Math.PI) * 1.15);
     const R0 = 0.16 * R1;
-    s.R = { R0, R1, sun: 0.11 * R1 };
-    const w = Array.from(counts, (c) => Math.sqrt(c));
-    const total = w.reduce((a, b) => a + b, 0) || 1;
+    // Band edges by area: an empty band keeps a thin ring of its own, so the order still reads.
+    const floor = Math.max(1, shown * 0.04);
+    const weights = Array.from(inBand, (c) => c + floor);
+    const all = weights.reduce((a, b) => a + b, 0);
+    const edges = [R0];
+    let cum = 0;
+    for (const w of weights) { cum += w; edges.push(Math.sqrt(R0 * R0 + (R1 * R1 - R0 * R0) * (cum / all))); }
+    s.R = { R0, R1, sun: 0.11 * R1, edges, inBand };
+    const minShare = 0.035;
+    const typeShare = Array.from(counts, (c) => (c ? Math.max(c / Math.max(shown, 1), minShare) : 0));
+    const total = typeShare.reduce((a, b) => a + b, 0) || 1;
     const start = new Float64Array(16), width = new Float64Array(16);
     let a = Math.PI / 2;
-    for (let t = 0; t < 16; t++) { width[t] = (w[t] / total) * Math.PI * 2; start[t] = a; a += width[t]; }
+    for (let t = 0; t < 16; t++) { width[t] = (typeShare[t] / total) * Math.PI * 2; start[t] = a; a += width[t]; }
+    const reach = new Float64Array(16);
     for (let i = 0; i < n; i++) {
       const t = s.type[i], sd = s.seed[i];
-      const ang = start[t] + width[t] * (0.04 + 0.92 * sd);
-      // Spread planets of equal confidence a little, never across the line of their band, so where
-      // a planet orbits always agrees with the words its panel shows.
-      const c0 = s.conf[i];
-      let lo = 0, hi = 1;
-      for (const [at] of BANDS) { if (c0 >= at) { lo = at; break; } hi = at; }
-      const jitter = (((i * 40503) % 65536) / 65536 - 0.5) * 0.1;
-      const c = Math.min(hi - 0.004, Math.max(lo + 0.004, c0 + jitter));
-      const r = R0 + (1 - c) * (R1 - R0);
+      // A sliver between types (at most about a degree), so the circle closes even when one
+      // type has nearly all of it.
+      const gap = Math.min(0.03 * width[t], 0.009);
+      const ang = start[t] + gap + (width[t] - 2 * gap) * sd;
+      const c0 = s.conf[i], b = bandOf(c0);
+      const hi = b === 0 ? 1 : BANDS[b - 1][0], lo = BANDS[b][0];
+      const along = (hi - c0) / Math.max(hi - lo, 1e-6); // 0: top of its band, 1: bottom
+      const spread = mix(i);
+      const u = Math.min(0.97, Math.max(0.03, 0.4 * along + 0.6 * spread));
+      const rIn = edges[b], rOut = edges[b + 1];
+      const r = Math.sqrt(rIn * rIn + (rOut * rOut - rIn * rIn) * u);
       pos[3 * i] = r * Math.cos(ang);
       pos[3 * i + 1] = r * Math.sin(ang);
       pos[3 * i + 2] = 0;
+      if (vis[i] > 0 && r > reach[t]) reach[t] = r;
     }
     if (s.center >= 0) { pos[3 * s.center] = 0; pos[3 * s.center + 1] = 0; }
-    s.sectors = Array.from(counts, (c, t) => (c ? { t, from: start[t], width: width[t], count: c } : null)).filter(Boolean);
+    s.sectors = Array.from(counts, (c, t) => (c ? { t, from: start[t], width: width[t], count: c, reach: reach[t] } : null)).filter(Boolean);
   }
 
   function sizeK() {
@@ -256,7 +286,6 @@ const VMGalaxy = (() => {
     return Math.min(4, Math.max(1, Math.sqrt((Math.PI * s.R.R1 * s.R.R1) / Math.max(shown, 1)) / 4));
   }
 
-  const radiusAt = (c) => s.R.R0 + (1 - c) * (s.R.R1 - s.R.R0);
 
   function sunTexture(colour) {
     const cv = document.createElement("canvas");
@@ -291,8 +320,8 @@ const VMGalaxy = (() => {
     s.scene.add(sun);
     const g = new T.Group();
     const mat = new T.LineBasicMaterial({ color: hex(s.palette.edge), transparent: true, opacity: 0.55 });
-    for (const [c] of BANDS) {
-      const r = c > 0 ? radiusAt(c) : s.R.R1, pts = [];
+    for (const r of s.R.edges.slice(1)) {
+      const pts = [];
       for (let k = 0; k <= 256; k++) { const a = (k / 256) * Math.PI * 2; pts.push(r * Math.cos(a), r * Math.sin(a), -1); }
       const geo = new T.BufferGeometry();
       geo.setAttribute("position", new T.BufferAttribute(new Float32Array(pts), 3));
@@ -441,7 +470,11 @@ const VMGalaxy = (() => {
   function positions() { return s.mode === "3d" ? s.pos3 : s.mode === "solar" ? s.posS : s.pos2; }
 
   function galaxyExtent() {
-    if (s.mode === "solar") return s.R.R1 * 1.2;
+    if (s.mode === "solar") {
+      let reach = s.R.edges[1];
+      for (const sec of s.sectors || []) reach = Math.max(reach, sec.reach || 0);
+      return reach * 1.18;
+    }
     let e = 10;
     for (const sy of s.header.systems) e = Math.max(e, Math.hypot(sy.x, sy.y) + sy.radius);
     return e;
@@ -615,16 +648,16 @@ const VMGalaxy = (() => {
       const t = s.center >= 0 ? (want(s.center) || "…") : "The organization";
       put("sun", t, sun[0], sun[1] + sun[2] * 1.3 + 18, t.length * 8, 18);
     }
-    let prev = s.R.R0;
-    for (const [c, w] of BANDS) {
-      const r = c > 0 ? radiusAt(c) : s.R.R1;
-      const q = P(0, (prev + r) / 2, 0, 1);
-      if (q) put("band", w, q[0], q[1], w.length * 6.6, 14);
-      prev = r;
-    }
+    // Each band's name on its ring, at the top (where it is not hidden by the sun's name).
+    BANDS.forEach(([, w], b) => {
+      if (!s.R.inBand[b]) return;
+      const q = P(0, s.R.edges[b + 1], 0, 1);
+      if (q) put("band", w, q[0], q[1] - 2, w.length * 6.6, 14);
+    });
     for (const sec of s.sectors || []) {
       const a = sec.from + sec.width / 2;
-      const q = P(Math.cos(a) * s.R.R1 * 1.03, Math.sin(a) * s.R.R1 * 1.03, 0, 1);
+      const r = (sec.reach || s.R.R1) + 0.05 * s.R.R1;
+      const q = P(Math.cos(a) * r, Math.sin(a) * r, 0, 1);
       if (!q || sec.width < 0.06) continue;
       const t = `${typeLabel(s.header.types[sec.t])} · ${num(sec.count)}`;
       put("sys", t, q[0], q[1], t.length * 7.4, 18, "translate(-50%, -50%)");
