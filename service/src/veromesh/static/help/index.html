@@ -227,6 +227,8 @@
       <li><b>Load and check</b> loads what fits as a changeset and checks it against the whole model: errors stop it; warnings (an entity with no owner yet) do not.</li>
       <li><b>Commit</b> puts it in the model. Each fact keeps its source and is unconfirmed until its owner attests it, on the steward screen's Facts to confirm.</li>
     </ol>
+    <h2>Documents</h2>
+    <p>KPI registers, capability lists, spreadsheets and other documents (.xlsx, .csv, .docx, .md, .txt) are read for candidate facts: their tables, and lines such as <i>KPI: Duplicate payment rate</i> followed by <i>Owner: Accounts payable manager</i>. Each candidate is placed against the model's types and given a <b>fit</b> from 0 to 100, with notes on what did not match (headings the model does not have, names that are nothing in the model, values outside a field's list). Those of 50 or more are ticked; untick or tick as you judge, then <b>Load the ticked and check</b> and <b>Commit</b>. They come in as the document source's claims, which rank below every system of record and the workbook, and wait for their owners' attestation. Documents need a source of their own. Nothing is sent outside this install.</p>
     <p><b>What fits:</b> individuals of the model's own classes, and of the organization's classes declared a kind of them (<code>rdfs:subClassOf</code> or <code>owl:equivalentClass</code>), such as their Application declared a kind of System. <b>What does not:</b> other classes, properties the model does not have, and SKOS concepts with no type chosen are listed for a steward to place.</p>
   </section>
 

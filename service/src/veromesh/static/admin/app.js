@@ -826,6 +826,94 @@ function importReport(got, check) {
   box.replaceChildren(...parts);
 }
 
+// Documents: read for candidate facts, each with its fit; the ticked ones are proposed as the
+// document source's claims (issue #147).
+
+const doc = { changeset: null, candidates: [] };
+
+async function documentSend(params) {
+  const file = $("#doc-file").files[0];
+  if (!file) throw new Error("Choose a file.");
+  const source = $("#doc-source").value.trim();
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(source)) throw new Error("The source name is lowercase letters, digits and hyphens.");
+  const q = new URLSearchParams({ source, filename: file.name, ...params });
+  const headers = { "Content-Type": "application/octet-stream" };
+  const t = token();
+  if (t) headers.Authorization = "Bearer " + t;
+  const r = await fetch(`/api/v1/import/documents?${q}`, { method: "POST", headers, body: await file.arrayBuffer() });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((data && typeof data.detail === "string" && data.detail) || `${r.status} ${r.statusText}`);
+  return data;
+}
+
+function documentReport(got) {
+  const box = $("#doc-report");
+  doc.candidates = got.candidates;
+  const parts = [el("p", "meta", `${count(got.candidates.length, "candidate fact", "candidate facts")} in ${count(got.blocks, "block", "blocks")} (tables and "Field: value" groups). Those with a fit of 50 or more are ticked.`)];
+  if (got.candidates.length) {
+    const table = el("table");
+    const head = el("tr");
+    for (const [h, help] of [["", "Tick to propose it"], ["Type", "The model's type it was read as"], ["Name", "Its name, from the document"], ["Fit", "0 to 100: how surely it is that type, and how much of it the model recognized"], ["In the model", "New, or the entity it updates (matched by name or ID)"], ["Where", "Where in the document it was found"], ["Notes", "What did not match: unknown headings, names that are nothing in the model, values outside a field's list"]]) {
+      const th = el("th", null, h);
+      th.title = help;
+      head.append(th);
+    }
+    table.append(head);
+    got.candidates.forEach((c, i) => {
+      const tr = el("tr");
+      const cb = el("input");
+      cb.type = "checkbox";
+      cb.checked = c.fit >= 0.5;
+      cb.dataset.i = String(i);
+      const td = el("td");
+      td.append(cb);
+      tr.append(td, el("td", null, c.type), el("td", null, c.entity.name), el("td", null, String(Math.round(c.fit * 100))), el("td", null, c.status), el("td", null, c.where), el("td", null, c.notes.join("; ")));
+      table.append(tr);
+    });
+    parts.push(table);
+  }
+  if ((got.unplaced || []).length) {
+    parts.push(el("h2", "section", "Not placed: no type fits"));
+    const ul = el("ul");
+    for (const u of got.unplaced) ul.append(el("li", null, `${u.where}${u.title ? ` (${u.title})` : ""}: ${u.headings.join(", ")}`));
+    parts.push(ul);
+  }
+  box.replaceChildren(...parts);
+  $("#doc-load").hidden = !got.candidates.length;
+  $("#doc-commit").hidden = true;
+}
+
+function wireDocuments() {
+  $("#doc-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try { documentReport(await documentSend({ preview: "true" })); say("Read only: nothing was loaded.", "ok"); }
+    catch (e) { say(e.message, "error"); }
+  });
+  $("#doc-load").addEventListener("click", async () => {
+    const picks = [...document.querySelectorAll("#doc-report input[type=checkbox]:checked")].map((x) => x.dataset.i);
+    if (!picks.length) { say("Tick at least one candidate.", "error"); return; }
+    try {
+      const got = await documentSend({ only: picks.join(",") });
+      doc.changeset = got.changeset;
+      const check = await api(`/api/v1/changesets/${encodeURIComponent(got.changeset)}/validate`, { method: "POST" });
+      const s = check.summary || {};
+      $("#doc-commit").hidden = !check.valid;
+      say(check.valid
+        ? `Loaded ${num(got.loaded)} and checked: ${num(s.warnings)} warnings, no errors. Commit to propose them.`
+        : `Loaded, but the check found ${num(s.errors + s.violations)} errors: ${[...(check.errors || []), ...(check.violations || [])].slice(0, 3).map((x) => x.message).join("; ")}`, check.valid ? "ok" : "error");
+    } catch (e) { say(e.message, "error"); }
+  });
+  $("#doc-commit").addEventListener("click", async () => {
+    if (!doc.changeset) return;
+    try {
+      const r = await api(`/api/v1/changesets/${encodeURIComponent(doc.changeset)}/commit`, { method: "POST" });
+      $("#doc-commit").hidden = true;
+      doc.changeset = null;
+      say(`Proposed: ${num((r.summary || {}).upserts)} facts from ${r.source}. They wait for their owners' attestation (steward screen, Facts to confirm).`, "ok");
+    } catch (e) { say(e.message, "error"); }
+  });
+}
+
 function wireImport() {
   $("#imp-file").addEventListener("change", () => {
     const f = $("#imp-file").files[0];
@@ -938,6 +1026,7 @@ async function start() {
     wireImportance();
     wireConfidence();
     wireImport();
+    wireDocuments();
     licenceBanner();
     openTab(SHOW[location.hash.slice(1)] ? location.hash.slice(1) : "licence");
   } catch (e) {

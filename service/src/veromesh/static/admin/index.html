@@ -296,6 +296,19 @@
       </div>
     </form>
     <div id="imp-report"></div>
+
+    <h2 class="section">Documents</h2>
+    <p class="lead">Read KPI registers, capability lists, spreadsheets and other documents for candidate facts. Their tables and "Field: value" lines are placed against the model's types, and each candidate gets a fit, from 0 to 100, with notes on what did not match. Tick what to propose: it comes in as the document source's claims, below every system of record and the workbook, and waits for its owners' attestation. Nothing leaves this install.</p>
+    <form id="doc-form" class="settings">
+      <label title="The document: a workbook (.xlsx), CSV, Word document (.docx), Markdown or text file.">File <input type="file" id="doc-file" accept=".xlsx,.csv,.docx,.md,.markdown,.txt" required></label>
+      <label title="The source these facts come from. Documents need a source of their own, in the document category, so they never rank as a system of record.">Source name <input type="text" id="doc-source" value="documents" pattern="[a-z0-9][a-z0-9-]{0,62}" required></label>
+      <div class="buttons">
+        <button type="submit" class="secondary" title="Read the document and list the candidate facts with their fit. Nothing is loaded.">Read</button>
+        <button type="button" id="doc-load" class="primary" hidden title="Load the ticked candidates as a changeset, checked against the whole model. Nothing is in the model until you commit.">Load the ticked and check</button>
+        <button type="button" id="doc-commit" class="primary" hidden title="Commit the checked changeset: its facts enter the model as the document source's, unconfirmed until their owners attest them.">Commit</button>
+      </div>
+    </form>
+    <div id="doc-report"></div>
   </section>
 </main>
 

@@ -49,6 +49,10 @@ For encryption in transit (`deploy/mesh/`), from their own charts at the version
 | scramp (for pg8000) | MIT-0 |
 | tzdata | Apache-2.0 |
 | numpy (the Model map's galaxy layout) | BSD-3-Clause |
+| openpyxl (reading workbooks for candidate facts) | MIT |
+| python-docx (reading Word documents for candidate facts) | MIT |
+| lxml (for python-docx) | BSD-3-Clause |
+| et_xmlfile (for openpyxl) | MIT |
 
 ## Browser libraries (steward screen's Model map)
 
