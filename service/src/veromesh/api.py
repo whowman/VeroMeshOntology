@@ -1061,6 +1061,8 @@ def create_app(
             t: (frozenset() if sees_all else auth.personal_fields(t, c, who)) for t in graph.node_types()
         }
         rules = galaxy.settings(usage_of(app).store)
+        rules["confidence"] = galaxy.confidence_settings(usage_of(app).store)
+        rules["fidelity"] = {src: fidelity.band(s.store, src) for src in sorted(fidelity.sources(s.store))}
         view = galaxy.view_key(withheld, rules)
 
         def make():
@@ -1125,6 +1127,142 @@ def create_app(
     def galaxy_find(s: Svc, c: Cfg, who: Who, version: str, q: str) -> list[dict]:
         """Nodes whose name contains ``q`` (at most 20), with their index, to fly to."""
         return galaxy_at(s, c, who, version).find(q)
+
+    @app.get("/api/v1/graph/galaxy/{version}/around/{index}", dependencies=need(auth.READ), tags=["model"])
+    def galaxy_around(
+        s: Svc, c: Cfg, who: Who, version: str, index: int, depth: Annotated[int, Query(ge=1, le=4)] = 1
+    ) -> dict:
+        """The nodes within ``depth`` references of one node, either direction, each with its
+        distance (the solar view centred on an entity)."""
+        g = galaxy_at(s, c, who, version)
+        if not 0 <= index < g.count:
+            raise HTTPException(404, "No such node.")
+        near = g.around(index, depth)
+        return {"center": index, "depth": depth, "indexes": list(near), "distance": list(near.values())}
+
+    @app.get("/api/v1/graph/galaxy/{version}/query", dependencies=need(auth.READ), tags=["model"])
+    def galaxy_query(
+        s: Svc,
+        c: Cfg,
+        who: Who,
+        version: str,
+        type: str | None = None,
+        name: str = "",
+        where: Annotated[list[str] | None, Query()] = None,
+        status: str | None = None,
+        minConfidence: Annotated[float, Query(ge=0, le=1)] = 0.0,
+        maxConfidence: Annotated[float, Query(ge=0, le=1)] = 1.0,
+        findings: bool | None = None,
+        center: int | None = None,
+        depth: Annotated[int, Query(ge=1, le=4)] = 1,
+        limit: Annotated[int, Query(ge=1, le=galaxy.QUERY_MAX)] = galaxy.QUERY_MAX,
+    ) -> dict:
+        """The nodes that match every condition given: types (comma list), a name containing
+        ``name``, fields containing values (``where=field:value``, repeatable), attestation
+        status (comma list), confidence between ``minConfidence`` and ``maxConfidence``, with or
+        without findings, within ``depth`` references of node ``center``. Only fields the caller
+        may see can be searched; personal fields they have no need for are refused."""
+        g = galaxy_at(s, c, who, version)
+        types = {t for t in (type or "").split(",") if t}
+        bad = types - set(graph.node_types())
+        if bad:
+            raise HTTPException(422, f"Not entity types on the map: {', '.join(sorted(bad))}.")
+        conds = []
+        for w in where or []:
+            f, sep, v = w.partition(":")
+            if not sep or not f or not v.strip():
+                raise HTTPException(422, "where is field:value.")
+            conds.append((f, v))
+        if conds and not who.has(*auth.PERSONAL):
+            hidden = set().union(*(auth.personal_fields(t, c, who) for t in (types or graph.node_types())))
+            refused = sorted({f for f, _ in conds} & hidden)
+            if refused:
+                raise HTTPException(403, f"You may not search by {', '.join(refused)}: it is personal.")
+        statuses = {x for x in (status or "").split(",") if x}
+        if statuses - set(galaxy.STATUSES[1:]):
+            raise HTTPException(422, f"status is any of: {', '.join(galaxy.STATUSES[1:])}.")
+        if center is not None and not 0 <= center < g.count:
+            raise HTTPException(404, "No such node to centre on.")
+        r = g.query(
+            types=types or None,
+            name=name,
+            where=conds,
+            statuses=statuses or None,
+            min_conf=minConfidence,
+            max_conf=maxConfidence,
+            findings=findings,
+            center=center,
+            depth=depth,
+            limit=limit,
+        )
+        return {"total": r["total"], "indexes": r["indexes"], "truncated": r["total"] > len(r["indexes"])}
+
+    @app.get("/api/v1/graph/galaxy/{version}/index", dependencies=need(auth.READ), tags=["model"])
+    def galaxy_index(s: Svc, c: Cfg, who: Who, version: str, id: str) -> dict:
+        """The node of one entity (``id`` is ``type/id``), to centre the map on it."""
+        g = galaxy_at(s, c, who, version)
+        t, sep, rid = id.partition("/")
+        gi = g.index_of(t, rid) if sep else None
+        if gi is None:
+            raise HTTPException(404, f"No {id} on the map.")
+        return {"index": gi}
+
+    @app.get("/api/v1/graph/fields", dependencies=need(auth.READ), tags=["model"])
+    def graph_fields(c: Cfg, who: Who) -> dict:
+        """Each entity type on the map with its description and its fields: name, label, kind,
+        description, choices, and the types a reference points to. Personal fields the caller has
+        no need for are left out (they can be neither seen nor searched)."""
+        sees_all = who.has(*auth.PERSONAL)
+        out = {}
+        for t in graph.node_types():
+            hidden = set() if sees_all else auth.personal_fields(t, c, who)
+            fields = []
+            for col in entities.TYPES[t].cols:
+                k = entities.field_key(col)
+                if k in hidden or col.kind == "id":
+                    continue
+                f = {"field": k, "label": col.header, "kind": col.kind, "help": col.help}
+                if col.kind in ("str_enum", "iri_enum") and col.values:
+                    f["values"] = list(col.values)
+                if col.kind == "ref":
+                    f["targets"] = [graph.SHEET_TYPE[x] for x in col.targets if x in graph.SHEET_TYPE]
+                fields.append(f)
+            out[t] = {"label": graph.label(t), "help": entities.TYPES[t].help, "fields": fields}
+        return out
+
+    @app.get("/api/v1/graph/confidence", dependencies=need(auth.READ), tags=["model"])
+    def confidence_get() -> dict:
+        """How attestation confidence is worked out: a score per attestation status and per source
+        fidelity band, their weights, and what each finding takes off."""
+        return galaxy.confidence_settings(usage_of(app).store)
+
+    @app.put("/api/v1/graph/confidence", dependencies=need(auth.ADMIN), tags=["model"])
+    def confidence_put(who: Who, dl: Log, body: Annotated[dict, Body()]) -> dict:
+        """Change how attestation confidence is worked out (``{"reset": true}`` back to VeroMesh's
+        defaults). On the decision log."""
+        store = usage_of(app).store
+        if body == {"reset": True}:
+            store.put_setting(galaxy.CONFIDENCE_SETTING, {})
+            change = {"reset": True}
+        else:
+            try:
+                change = galaxy.check_confidence(body)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            stored = store.setting(galaxy.CONFIDENCE_SETTING) or {}
+            for k, v in change.items():
+                stored[k] = {**(stored.get(k) or {}), **v} if isinstance(v, dict) else v
+            store.put_setting(galaxy.CONFIDENCE_SETTING, stored)
+        dl.append(
+            {
+                "kind": "configuration",
+                "setting": galaxy.CONFIDENCE_SETTING,
+                "value": change,
+                "outcome": "changed",
+                "subject": who.subject,
+            }
+        )
+        return galaxy.confidence_settings(store)
 
     @app.get("/api/v1/graph/importance", dependencies=need(auth.READ), tags=["model"])
     def importance_get() -> dict:

@@ -46,8 +46,10 @@ import numpy as np
 
 from . import entities as E
 from . import graph
+from . import provenance as P
 
 IMPORTANCE_SETTING = "graph-importance"
+CONFIDENCE_SETTING = "graph-confidence"
 RULES = ("dependents", "inbound", "value")
 DEFAULT_SYSTEM_SIZE = 400  # entities per solar system, about
 MAX_SYSTEMS = 4000
@@ -57,6 +59,7 @@ SPACING = 2.4  # distance between neighbouring planets, in planet radii (the lar
 BAND_GAP = 0.8  # extra space between one distance from the star and the next, in spacings
 NEIGHBOURS_SHOWN = 2000
 LABELS_MAX = 50_000
+QUERY_MAX = 200_000
 
 
 # ---------------------------------------------------------------------------- importance settings
@@ -138,6 +141,101 @@ def check_settings(body: dict) -> dict:
             r["weight"] = 0.0 if rule["rule"] == "dependents" else float(w)
             out["types"][t] = r
     return out
+
+
+# ---------------------------------------------------------------------------- attestation confidence
+# How far the model can be trusted about one entity, 0 to 1, in the solar view its distance from
+# the sun (closer: more confident). It combines the attestation status of each of its facts, the
+# fidelity of the sources the facts come from, and the findings that name it. Administrators set
+# the weights (Administration > Model map, ``graph-confidence``).
+
+DEFAULT_CONFIDENCE = {
+    "attestation": {"attested": 1.0, "unconfirmed": 0.4, "expired": 0.25, "disputed": 0.0},
+    "fidelity": {"high": 1.0, "medium": 0.7, "low": 0.4},
+    "weights": {"attestation": 0.6, "fidelity": 0.4},
+    "findingPenalty": 0.1,
+    "findingPenaltyMax": 0.5,
+}
+# In business words: an entity whose facts nobody has confirmed yet, from well-kept sources, is
+# "moderate" (0.64 with the defaults); attested facts raise it, disputes and findings lower it.
+CONFIDENCE_WORDS = (
+    (0.85, "high confidence"),
+    (0.65, "good confidence"),
+    (0.45, "moderate confidence"),
+    (0.0, "low confidence"),
+)
+
+
+def confidence_settings(store) -> dict:
+    stored = (store.setting(CONFIDENCE_SETTING) if store is not None else None) or {}
+    out = json.loads(json.dumps(DEFAULT_CONFIDENCE))
+    for k, v in stored.items():
+        if isinstance(v, dict):
+            out[k].update(v)
+        else:
+            out[k] = v
+    return out
+
+
+def check_confidence(body: dict) -> dict:
+    """``body`` checked: every number from 0 to 1, known keys only, the two weights not both 0."""
+    if not isinstance(body, dict) or not body or set(body) - set(DEFAULT_CONFIDENCE):
+        raise ValueError(f"Send some of: {', '.join(DEFAULT_CONFIDENCE)}.")
+
+    def num(where, v):
+        if not isinstance(v, int | float) or isinstance(v, bool) or not 0 <= v <= 1:
+            raise ValueError(f"{where} is a number from 0 to 1.")
+        return float(v)
+
+    out: dict = {}
+    for k, v in body.items():
+        if isinstance(DEFAULT_CONFIDENCE[k], dict):
+            if not isinstance(v, dict) or set(v) - set(DEFAULT_CONFIDENCE[k]):
+                raise ValueError(f"{k} takes: {', '.join(DEFAULT_CONFIDENCE[k])}.")
+            out[k] = {kk: num(f"{k}.{kk}", vv) for kk, vv in v.items()}
+        else:
+            out[k] = num(k, v)
+    w = {**DEFAULT_CONFIDENCE["weights"], **out.get("weights", {})}
+    if w["attestation"] + w["fidelity"] == 0:
+        raise ValueError("The attestation and fidelity weights cannot both be 0.")
+    return out
+
+
+def confidence_words(c: float) -> str:
+    return next(w for t, w in CONFIDENCE_WORDS if c >= t)
+
+
+def _confidence(m: graph.Model, keys: list, rules: dict) -> tuple[np.ndarray, list[dict | None]]:
+    """Each entity's attestation confidence, and (for explaining one) its parts."""
+    cs = rules.get("confidence") or DEFAULT_CONFIDENCE
+    bands = rules.get("fidelity") or {}
+    st_score, fid_score = cs["attestation"], cs["fidelity"]
+    wa, wf = cs["weights"]["attestation"], cs["weights"]["fidelity"]
+    per, cap = cs["findingPenalty"], cs["findingPenaltyMax"]
+    by_entity: dict = {}
+    for a in m.atts or ():
+        by_entity.setdefault((a.type, a.id), []).append(a)
+    out = np.zeros(len(keys))
+    parts: list[dict | None] = [None] * len(keys)
+    unconf = st_score["unconfirmed"]
+    for i, key in enumerate(keys):
+        r = m.resolved[key]
+        ea = by_entity.get(key)
+        counts: dict = {}
+        scores = []
+        for f, w in r.winners.items():
+            st = P.field_status(ea, w, f)[0] if ea else "unconfirmed"
+            counts[st] = counts.get(st, 0) + 1
+            scores.append(st_score.get(st, unconf))
+        att = sum(scores) / len(scores) if scores else unconf
+        srcs = {w.source for w in r.winners.values()}
+        fs = [fid_score.get(bands.get(src, "high"), 1.0) for src in srcs] or [1.0]
+        fid = sum(fs) / len(fs)
+        found = m.findings.get(key, 0)
+        c = (wa * att + wf * fid) / (wa + wf) - min(cap, per * found)
+        out[i] = min(1.0, max(0.0, c))
+        parts[i] = {"facts": counts, "sources": sorted(srcs), "findings": found}
+    return out, parts
 
 
 # ---------------------------------------------------------------------------- the graph, indexed
@@ -301,11 +399,14 @@ class Galaxy:
     header: dict
     packed: bytes
     imp: np.ndarray = field(repr=False)
+    conf: np.ndarray = field(repr=False)
+    conf_parts: list = field(repr=False)
     out_ptr: np.ndarray = field(repr=False)
     out_idx: np.ndarray = field(repr=False)
     in_ptr: np.ndarray = field(repr=False)
     in_idx: np.ndarray = field(repr=False)
     lower: list[str] = field(repr=False, default_factory=list)
+    _pos: dict | None = field(repr=False, default=None)
 
     @property
     def count(self) -> int:
@@ -343,12 +444,101 @@ class Galaxy:
         node = self.model.node(key)
         node["index"] = gi
         node["importance"] = round(float(self.imp[i]), 3)
+        c = float(self.conf[i])
+        node["confidence"] = {
+            "value": round(c, 3),
+            "words": confidence_words(c),
+            **(self.conf_parts[i] or {}),
+        }
         node["system"] = self.header["systems"][int(self.system_of(gi))]["name"]
         return {"node": node, "references": refs, "total": total}
 
     def system_of(self, gi: int) -> int:
         starts = [s["start"] for s in self.header["systems"]]
         return int(np.searchsorted(starts, gi, side="right") - 1)
+
+    def neighbours(self, i: int) -> np.ndarray:
+        """Indexed positions one reference away, either direction."""
+        a = self.ix.dst[self.out_idx[self.out_ptr[i] : self.out_ptr[i + 1]]]
+        b = self.ix.src[self.in_idx[self.in_ptr[i] : self.in_ptr[i + 1]]]
+        return np.concatenate([a, b])
+
+    def around(self, gi: int, depth: int = 1, limit: int = QUERY_MAX) -> dict[int, int]:
+        """Galaxy indexes within ``depth`` references of ``gi`` (either direction), each with its
+        distance; the centre itself at 0."""
+        start = int(self.order[gi])
+        dist = {start: 0}
+        frontier = [start]
+        for d in range(1, depth + 1):
+            nxt = []
+            for i in frontier:
+                for j in self.neighbours(i).tolist():
+                    if j not in dist:
+                        dist[j] = d
+                        nxt.append(j)
+                        if len(dist) > limit:
+                            break
+            frontier = nxt
+            if not frontier or len(dist) > limit:
+                break
+        return {int(self.rank[i]): d for i, d in dist.items()}
+
+    def query(
+        self,
+        *,
+        types: set[str] | None = None,
+        name: str = "",
+        where: list[tuple[str, str]] = (),
+        statuses: set[str] | None = None,
+        min_conf: float = 0.0,
+        max_conf: float = 1.0,
+        findings: bool | None = None,
+        center: int | None = None,
+        depth: int = 1,
+        limit: int = QUERY_MAX,
+    ) -> dict:
+        """Galaxy indexes of the entities that match every condition given: their type, a name
+        containing ``name``, fields containing values (``where``), attestation status, confidence
+        between ``min_conf`` and ``max_conf``, with or without findings, and within ``depth``
+        references of ``center``. The caller's withheld fields are refused before this."""
+        near = self.around(center, depth) if center is not None else None
+        cand = (int(self.order[gi]) for gi in near) if near is not None else range(self.count)
+        name = name.strip().lower()
+        want = [(f, v.strip().lower()) for f, v in where]
+        st = self.header["statuses"]
+        status_of = None
+        if statuses:  # the packed attestation byte, by galaxy index
+            status_of = np.frombuffer(self.packed, np.uint8, self.count, 12 * self.count)
+        hits = []
+        total = 0
+        for i in cand:
+            key = self.ix.keys[i]
+            if types and key[0] not in types:
+                continue
+            if near is not None and near[int(self.rank[i])] == 0:
+                continue
+            if name and name not in self.lower[i]:
+                continue
+            c = float(self.conf[i])
+            if c < min_conf or c > max_conf:
+                continue
+            if findings is not None and bool(self.model.findings.get(key, 0)) != findings:
+                continue
+            if status_of is not None and st[status_of[int(self.rank[i])]] not in statuses:
+                continue
+            if want and not all(_has(self.model.resolved[key].values.get(f), v) for f, v in want):
+                continue
+            total += 1
+            if len(hits) < limit:
+                hits.append(int(self.rank[i]))
+        return {"indexes": hits, "total": total, "distance": {gi: near[gi] for gi in hits} if near else None}
+
+    def index_of(self, type_: str, rid: str) -> int | None:
+        i = self._pos.get((type_, rid)) if self._pos is not None else None
+        if i is None and self._pos is None:
+            self._pos = {k: j for j, k in enumerate(self.ix.keys)}
+            i = self._pos.get((type_, rid))
+        return None if i is None else int(self.rank[i])
 
     def find(self, q: str, limit: int = 20) -> list[dict]:
         q = q.strip().lower()
@@ -370,11 +560,25 @@ class Galaxy:
         return hits
 
 
+def _has(value, want: str) -> bool:
+    """A field's value contains ``want`` (a list: any item does); a choice compares by its last
+    part, so ``critical`` matches a criticality held as a URI."""
+    if value is None:
+        return False
+    items = value if isinstance(value, list | tuple) else [value]
+    for v in items:
+        t = str(v).lower()
+        if want in t or t.rsplit("/", 1)[-1].rsplit("#", 1)[-1] == want:
+            return True
+    return False
+
+
 def build(m: graph.Model, rules: dict, store_version: str, view: str) -> Galaxy:
     t0 = time.perf_counter()
     ix = index(m)
     n = len(ix.keys)
     imp = importance(m, ix, rules)
+    conf, conf_parts = _confidence(m, ix.keys, rules)
     types = graph.node_types()
 
     # Stars: the most important entities, one per systemSize entities.
@@ -468,6 +672,7 @@ def build(m: graph.Model, rules: dict, store_version: str, view: str) -> Galaxy:
             status.tobytes(),
             finds.tobytes(),
             is_star.tobytes(),
+            np.round(conf[order] * 255).astype(np.uint8).tobytes(),
         ]
     )
 
@@ -506,7 +711,7 @@ def build(m: graph.Model, rules: dict, store_version: str, view: str) -> Galaxy:
             "systemSize": rules["systemSize"],
             "builtInSeconds": round(seconds, 3),
             "format": "nodes.bin: uint16 x,y per node (2D), uint16 x,y,z (3D), then uint8 importance, "
-            "type, attestation, findings, star; positions scaled to bounds (value / 65535 * span + min)",
+            "type, attestation, findings, star, confidence; positions scaled to bounds (value / 65535 * span + min)",
         },
     }
 
@@ -530,6 +735,8 @@ def build(m: graph.Model, rules: dict, store_version: str, view: str) -> Galaxy:
         header=header,
         packed=packed,
         imp=imp,
+        conf=conf,
+        conf_parts=conf_parts,
         out_ptr=np.cumsum(out_ptr),
         out_idx=out_idx,
         in_ptr=np.cumsum(in_ptr),
