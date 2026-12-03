@@ -682,6 +682,37 @@ function wireImportance() {
   });
 }
 
+async function showConfidence() {
+  try {
+    const r = await api("/api/v1/graph/confidence");
+    document.querySelectorAll("#confidence-form input[data-k]").forEach((i) => {
+      const [a, b] = i.dataset.k.split(".");
+      i.value = b ? r[a][b] : r[a];
+    });
+  } catch (e) { say(e.message, "error"); }
+}
+
+function wireConfidence() {
+  $("#confidence-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const body = {};
+    document.querySelectorAll("#confidence-form input[data-k]").forEach((i) => {
+      const [a, b] = i.dataset.k.split(".");
+      if (b) (body[a] = body[a] || {})[b] = Number(i.value);
+      else body[a] = Number(i.value);
+    });
+    try {
+      await api("/api/v1/graph/confidence", { method: "PUT", body });
+      say("Confidence saved; the solar view is laid out again the next time it is opened. On the decision log.", "ok");
+      showConfidence();
+    } catch (e) { say(e.message, "error"); }
+  });
+  $("#conf-reset").addEventListener("click", async () => {
+    try { await api("/api/v1/graph/confidence", { method: "PUT", body: { reset: true } }); say("Confidence is worked out as VeroMesh's defaults again.", "ok"); showConfidence(); }
+    catch (e) { say(e.message, "error"); }
+  });
+}
+
 function wirePalette() {
   $("#palette-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -702,7 +733,7 @@ function wirePalette() {
 
 // ------------------------------------------------------------------ tabs and start
 
-const SHOW = { licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, lineage: showLineage, governance: showGovernance, mapcolours: () => { showPalette(); showImportance(); } };
+const SHOW = { licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, lineage: showLineage, governance: showGovernance, mapcolours: () => { showPalette(); showImportance(); showConfidence(); } };
 
 function openTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
@@ -737,6 +768,7 @@ async function start() {
     wireGovernance();
     wirePalette();
     wireImportance();
+    wireConfidence();
     licenceBanner();
     openTab(SHOW[location.hash.slice(1)] ? location.hash.slice(1) : "licence");
   } catch (e) {

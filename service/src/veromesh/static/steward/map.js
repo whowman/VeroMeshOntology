@@ -1,13 +1,16 @@
-/* VeroMesh steward screen: the Model map. The galaxy (galaxy.js, three.js) draws every entity
-   as a planet, flat (2D, the default) or to fly around (3D); Cytoscape.js draws the model view
-   (the entity types and how they refer to each other) and the entity view (one entity and its
-   neighbours, opened a step at a time). The libraries are bundled with the service
+/* VeroMesh steward screen: the Model map. galaxy.js (three.js) draws every entity as a planet: in
+   the solar view (the default) round the organization, closer the more confident; in the galaxy,
+   flat or to fly around in 3D. Cytoscape.js draws the model view (the entity types and how they
+   refer to each other) and the entity view (one entity and its neighbours, opened a step at a
+   time). Every view has type filters, Reset (back to the start), right-click to centre on what
+   is clicked, and fades what is not connected to the selection. The libraries are bundled with the service
    (/common/vendor/graph.min.js), nothing is fetched from the internet. Colours and how
    importance is worked out come from Administration > Model map. */
 
 const VMMap = (() => {
   const G = window.VMGraph;
-  const m = { cy: null, palette: null, model: null, rules: null, view: "galaxy", focus: null, ready: false };
+  const m = { cy: null, palette: null, model: null, rules: null, view: "solar", focus: null, ready: false, types: null, fields: null };
+  const isPlanets = (v) => v === "solar" || v.startsWith("galaxy");
   const typeLabel = (t) => { const n = m.model && m.model.elements.nodes.find((x) => x.data.id === t); return n ? n.data.label : t; };
 
   const color = (type) => (m.palette.types[type] || m.palette.text);
@@ -16,7 +19,7 @@ const VMMap = (() => {
 
   function clear() {
     if (m.cy) { m.cy.destroy(); m.cy = null; }
-    if (window.VMGalaxy) VMGalaxy.stop();
+    if (typeof VMGalaxy !== "undefined") VMGalaxy.stop();
     $("#map").replaceChildren();
     $("#map").style.background = m.palette.background;
   }
@@ -111,6 +114,8 @@ const VMMap = (() => {
       { selector: "edge[count]", style: { width: "data(weight)" } },
       { selector: "edge:selected, edge.hover", style: { label: "data(label)", "line-color": p.text, "target-arrow-color": p.text } },
       { selector: "edge[count]:selected, edge[count].hover", style: { label: "data(display)" } },
+      { selector: ".faded", style: { opacity: 0.15 } },
+      { selector: ".filtered", style: { display: "none" } },
     ];
   }
 
@@ -124,11 +129,45 @@ const VMMap = (() => {
   function cytoscape(elements, layout) {
     clear();
     m.cy = G.cytoscape({ container: $("#map"), elements, style: style(), wheelSensitivity: 0.3, minZoom: 0.05, maxZoom: 4 });
-    m.cy.on("tap", "node", (e) => detail(e.target.data()));
+    m.cy.on("tap", "node", (e) => { detail(e.target.data()); fade(e.target); });
+    m.cy.on("tap", (e) => { if (e.target === m.cy) fade(null); });
+    m.cy.on("cxttap", "node", (e) => centreOn(e.target.data()).catch((er) => say(er.message, "error")));
     m.cy.on("dbltap", "node", (e) => { const d = e.target.data(); if (d.count !== undefined) return; if (d.more) expand(d.id); });
     m.cy.on("mouseover", "edge", (e) => e.target.addClass("hover"));
     m.cy.on("mouseout", "edge", (e) => e.target.removeClass("hover"));
+    filterCy();
     m.cy.layout(layout || { name: "fcose", quality: "default", animate: false, nodeRepulsion: 9000, idealEdgeLength: 110, padding: 30 }).run();
+  }
+
+  // What is not connected to the selected node fades; tapping the background brings it back.
+  function fade(node) {
+    if (!m.cy) return;
+    m.cy.elements().removeClass("faded");
+    if (!node) return;
+    const keep = node.closedNeighborhood();
+    m.cy.elements().not(keep).addClass("faded");
+  }
+
+  // Type filters in the Cytoscape views: other types are hidden (the entity in focus stays).
+  function filterCy() {
+    if (!m.cy) return;
+    m.cy.nodes().forEach((n) => {
+      const t = m.view === "model" ? n.id() : n.data("type");
+      const off = m.types && !m.types.includes(t) && !n.data("focus");
+      n.toggleClass("filtered", !!off);
+    });
+  }
+
+  // Right-click in the Cytoscape views: an entity becomes the centre of the entity view; a type
+  // becomes the solar view showing only that type.
+  async function centreOn(d) {
+    if (d.count !== undefined) {
+      setTypesUI([d.id]);
+      $("#map-view").value = "solar";
+      setView("solar");
+      return;
+    }
+    await openEntity(d.type, d.entityId);
   }
 
   async function showModel() {
@@ -155,7 +194,7 @@ const VMMap = (() => {
     const g = await api(`/api/v1/graph?focus=${encodeURIComponent(type + "/" + id)}&depth=${depth}&limit=400`);
     cytoscape(entityElements(g, `${type}/${id}`));
     const f = m.cy.getElementById(`${type}/${id}`);
-    if (f) { f.select(); detail(f.data()); }
+    if (f) { f.select(); detail(f.data()); fade(f); }
     note(g.data.truncated ? "More neighbours than the map shows at once: open them from a node." : `${count(g.elements.nodes.length, "entity", "entities")} within ${depth} ${depth === 1 ? "step" : "steps"}.`);
   }
 
@@ -173,6 +212,7 @@ const VMMap = (() => {
     opened.data("display", display(opened.data()));
     const pos = opened.position();
     fresh.forEach((n) => m.cy.getElementById(n.data.id).position({ x: pos.x + (Math.random() - 0.5) * 80, y: pos.y + (Math.random() - 0.5) * 80 }));
+    filterCy();
     m.cy.layout({ name: "fcose", quality: "default", randomize: false, animate: true, animationDuration: 400, nodeRepulsion: 9000, idealEdgeLength: 110, fit: false }).run();
     note(`Opened ${count(fresh.length, "neighbour", "neighbours")} of ${opened.data("label")}.`);
   }
@@ -187,18 +227,29 @@ const VMMap = (() => {
     h.style.fontSize = "16px";
     h.style.color = "var(--text)";
     const dl = el("dl");
-    const add = (k, v) => { if (v === undefined || v === null || v === "") return; dl.append(el("dt", null, k), el("dd", null, Array.isArray(v) ? v.join(", ") : String(v))); };
+    const add = (k, v, help) => {
+      if (v === undefined || v === null || v === "") return;
+      const dt = el("dt", null, k);
+      if (help) dt.title = help;
+      dl.append(dt, el("dd", null, Array.isArray(v) ? v.join(", ") : String(v)));
+    };
     add("Type", n.typeLabel);
     add("ID", n.entityId);
     add("Solar system", n.system);
     add("Importance", `${Math.round((n.importance || 0) * 100)} of 100`);
     add("Attestation", n.attestation);
     add("Findings", n.findings || 0);
-    for (const [k, v] of Object.entries(n.attributes || {})) add(k, v);
+    for (const [k, v] of Object.entries(n.attributes || {})) add(fieldLabel(n.type, k), v, fieldHelp(n.type, k));
     if (n.withheld && n.withheld.length) add("Withheld", n.withheld);
-    const go = el("button", "primary", "Open in the entity view");
-    go.addEventListener("click", () => openEntity(n.type, n.entityId).catch((e) => say(e.message, "error")));
-    const parts = [h, dl, go];
+    const parts = [h, dl];
+    if (n.confidence) parts.splice(1, 0, confidenceBox(n.confidence));
+    const go = el("button", "primary", "Put at the centre");
+    go.title = "Make this entity the sun of the solar view, with what it is related to in orbit (only the chosen types when type filters are on). Right-click a planet does the same.";
+    go.addEventListener("click", () => act.center(n.index).catch((e) => say(e.message, "error")));
+    const open = el("button", "secondary", "Open in the entity view");
+    open.style.marginLeft = "8px";
+    open.addEventListener("click", () => openEntity(n.type, n.entityId).catch((e) => say(e.message, "error")));
+    parts.push(go, open);
     if (d.references.length) {
       parts.push(el("h3", null, d.total > d.references.length ? `References (${num(d.references.length)} of ${num(d.total)})` : `References (${num(d.total)})`));
       const ul = el("ul", "map-refs");
@@ -212,6 +263,34 @@ const VMMap = (() => {
       parts.push(ul);
     }
     box.replaceChildren(...parts);
+  }
+
+  function fieldLabel(t, k) {
+    const f = m.fields && m.fields[t] && m.fields[t].fields.find((x) => x.field === k);
+    return f ? f.label : k;
+  }
+
+  function fieldHelp(t, k) {
+    const f = m.fields && m.fields[t] && m.fields[t].fields.find((x) => x.field === k);
+    return f ? f.help : "";
+  }
+
+  // Attestation confidence, explained: what it is made of, in words a business reader follows.
+  function confidenceBox(c) {
+    const box = el("div");
+    const pct = Math.round(c.value * 100);
+    const head = el("p", null, `Confidence: ${pct} of 100, ${c.words}`);
+    head.title = "Attestation confidence: how much of what is held about this entity is attested by its owner, from sources of good fidelity, less a step for each finding. It sets how close the planet orbits in the solar view. Administrators set how it is worked out (Administration > Model map).";
+    head.style.margin = "8px 0 2px";
+    const bar = el("div", "conf-bar");
+    const fill = el("span");
+    fill.style.width = `${pct}%`;
+    bar.append(fill);
+    const facts = Object.entries(c.facts || {}).map(([k, v]) => `${num(v)} ${k}`).join(", ");
+    const why = [facts && `Facts: ${facts}`, c.sources && c.sources.length && `from ${c.sources.join(", ")}`, c.findings ? count(c.findings, "finding", "findings") : ""].filter(Boolean).join("; ");
+    box.append(head, bar);
+    if (why) box.append(el("p", "meta", why + "."));
+    return box;
   }
 
   function ruleText(t) {
@@ -245,7 +324,9 @@ const VMMap = (() => {
       r.append(rg, el("span", null, st));
       rows.push(r);
     }
-    rows.push(el("p", "meta", "Size: importance (hover a type for how it is worked out; set on Administration > Model map). Ringed planets are the stars of their solar systems. A moon: findings name the entity."));
+    rows.push(el("p", "meta", m.view === "solar"
+      ? "Size: importance (hover a type for how it is worked out). Distance from the sun: attestation confidence, closer is more confident. Each type has its own sector. A moon: findings name the entity. Faded: not connected to what is selected."
+      : "Size: importance (hover a type for how it is worked out; set on Administration > Model map). Ringed planets are the stars of their solar systems. A moon: findings name the entity. Faded: not connected to what is selected."));
     box.replaceChildren(...rows);
   }
 
@@ -257,7 +338,169 @@ const VMMap = (() => {
     galaxyLegend();
     const types = {};
     for (const n of m.model.elements.nodes) types[n.data.id] = n.data.label;
-    await VMGalaxy.show($("#map"), mode, m.palette, { detail: galaxyDetail, note, openEntity, typeLabels: types });
+    await VMGalaxy.show($("#map"), mode, m.palette, {
+      detail: galaxyDetail, note, openEntity, typeLabels: types, trail: showTrail,
+      depth: () => Number($("#map-steps").value || 1),
+      mode: (v) => { $("#map-view").value = v; m.view = v; galaxyLegend(); },
+      filtersCleared: () => setTypesUI(null),
+    });
+    await VMGalaxy.setTypes(m.types);
+  }
+
+  // The centres visited, as a trail to step back along.
+  function showTrail(items) {
+    const nav = $("#map-trail");
+    if (!items.length) { nav.hidden = true; nav.replaceChildren(); return; }
+    const kids = [];
+    const home = el("button", "link", "The organization");
+    home.addEventListener("click", () => reset());
+    kids.push(home);
+    items.forEach((it, k) => {
+      kids.push(el("span", null, "›"));
+      if (k === items.length - 1) kids.push(el("span", "here", it.name));
+      else {
+        const b = el("button", "link", it.name);
+        b.addEventListener("click", () => VMGalaxy.back(k).catch((e) => say(e.message, "error")));
+        kids.push(b);
+      }
+    });
+    nav.replaceChildren(...kids);
+    nav.hidden = false;
+  }
+
+  // ---------------------------------------------------------------- type filters, query, reset
+
+  function typeList() { return (m.model && m.model.elements.nodes.map((n) => n.data)) || []; }
+
+  function buildTypeFilter() {
+    const list = $("#map-types-list");
+    const kids = typeList().map((t) => {
+      const l = el("label");
+      const cb = el("input");
+      cb.type = "checkbox";
+      cb.value = t.id;
+      cb.checked = true;
+      cb.addEventListener("change", typesChanged);
+      const sw = el("span", "swatch");
+      sw.style.cssText = `width:10px;height:10px;border-radius:50%;background:${color(t.id)}`;
+      l.title = t.help || "";
+      l.append(cb, sw, el("span", null, `${t.label} (${num(t.count)})`));
+      return l;
+    });
+    const row = el("div", "row-actions");
+    const all = el("button", "link", "All");
+    all.type = "button";
+    all.addEventListener("click", () => { setTypesUI(null); typesChanged(); });
+    const none = el("button", "link", "None");
+    none.type = "button";
+    none.addEventListener("click", () => { for (const cb of list.querySelectorAll("input")) cb.checked = false; });
+    row.append(all, none);
+    list.replaceChildren(...kids, row);
+  }
+
+  function setTypesUI(types) {
+    for (const cb of $("#map-types-list").querySelectorAll("input")) cb.checked = !types || types.includes(cb.value);
+    m.types = types && types.length ? types.slice() : null;
+    $("#map-types-label").textContent = m.types ? `Types: ${m.types.length} of ${typeList().length}` : "Types: all";
+  }
+
+  function typesChanged() {
+    const on = [...$("#map-types-list").querySelectorAll("input")].filter((cb) => cb.checked).map((cb) => cb.value);
+    const types = on.length === typeList().length ? null : on;
+    setTypesUI(types);
+    if (m.types && !m.types.length) return;
+    if (isPlanets(m.view)) VMGalaxy.setTypes(m.types).catch((e) => say(e.message, "error"));
+    else filterCy();
+    fillQueryFields();
+  }
+
+  // The query: conditions on name, field values, attestation, confidence and findings, with the
+  // type filters; the map then shows only what matches. Only fields the caller may see are offered.
+  function fillQueryFields() {
+    for (const sel of $("#mq-where").querySelectorAll("select")) fieldOptions(sel);
+  }
+
+  function fieldOptions(sel) {
+    const was = sel.value;
+    const types = m.types || Object.keys(m.fields || {});
+    const seen = new Map();
+    for (const t of types) for (const f of (m.fields[t] || { fields: [] }).fields) {
+      if (f.field === "name" || f.kind === "label") continue;
+      if (!seen.has(f.field)) seen.set(f.field, f);
+    }
+    sel.replaceChildren(...[...seen.values()].sort((a, b) => a.label.localeCompare(b.label)).map((f) => {
+      const o = new Option(f.label, f.field);
+      o.title = f.help;
+      return o;
+    }));
+    if ([...sel.options].some((o) => o.value === was)) sel.value = was;
+    sel.title = (seen.get(sel.value) || {}).help || "";
+  }
+
+  function addCondition() {
+    const span = el("span", "cond");
+    const sel = el("select");
+    fieldOptions(sel);
+    sel.addEventListener("change", () => { sel.title = ((m.fields && Object.values(m.fields).flatMap((t) => t.fields).find((f) => f.field === sel.value)) || {}).help || ""; });
+    const val = el("input");
+    val.size = 14;
+    val.placeholder = "contains";
+    const x = el("button", "link", "×");
+    x.type = "button";
+    x.title = "Remove this condition";
+    x.addEventListener("click", () => span.remove());
+    span.append(sel, val, x);
+    $("#mq-where").append(span);
+  }
+
+  async function runQuery(ev) {
+    if (ev) ev.preventDefault();
+    if (!isPlanets(m.view)) { $("#map-view").value = "solar"; setView("solar", true); await showGalaxy("solar"); }
+    const h = VMGalaxy.header;
+    if (!h) return;
+    const q = new URLSearchParams();
+    if (m.types) q.set("type", m.types.join(","));
+    const name = $("#mq-name").value.trim();
+    if (name) q.set("name", name);
+    for (const c of $("#mq-where").querySelectorAll(".cond")) {
+      const [sel, val] = c.querySelectorAll("select, input");
+      if (val.value.trim()) q.append("where", `${sel.value}:${val.value.trim()}`);
+    }
+    const st = [...document.querySelectorAll('input[name="mq-status"]:checked')].map((x) => x.value);
+    if (st.length) q.set("status", st.join(","));
+    const lo = Number($("#mq-min").value || 0), hi = Number($("#mq-max").value || 100);
+    if (lo > 0) q.set("minConfidence", String(lo / 100));
+    if (hi < 100) q.set("maxConfidence", String(hi / 100));
+    if ($("#mq-findings").value) q.set("findings", $("#mq-findings").value);
+    if ($("#mq-near").checked && VMGalaxy.centre >= 0) { q.set("center", VMGalaxy.centre); q.set("depth", $("#map-steps").value); }
+    const r = await api(`/api/v1/graph/galaxy/${encodeURIComponent(h.version)}/query?${q}`);
+    VMGalaxy.setQuery(r.indexes);
+    note(`${count(r.total, "entity matches", "entities match")} the query${r.truncated ? `; the first ${num(r.indexes.length)} are shown` : ""}. Clear query (or Reset) shows everything again.`);
+  }
+
+  function clearQuery() {
+    $("#map-query").reset();
+    $("#mq-where").replaceChildren();
+    if (isPlanets(m.view)) VMGalaxy.setQuery(null);
+  }
+
+  // Back to the start: the whole organization in the solar view, no filters, nothing selected.
+  function reset() {
+    setTypesUI(null);
+    $("#map-query").reset();
+    $("#mq-where").replaceChildren();
+    $("#map-find").value = "";
+    $("#map-trail").hidden = true;
+    m.focus = null;
+    if (m.view === "solar" && (typeof VMGalaxy !== "undefined") && VMGalaxy.header) {
+      VMGalaxy.reset();
+      $("#map-detail").replaceChildren(el("p", "meta", "Click a planet to see it here."));
+      note("Back to the start: the whole organization.");
+      return;
+    }
+    if (typeof VMGalaxy !== "undefined" && VMGalaxy.header) VMGalaxy.reset();
+    $("#map-view").value = "solar";
+    setView("solar");
   }
 
   async function findInGalaxy() {
@@ -305,11 +548,13 @@ const VMMap = (() => {
   function setView(v, quiet) {
     m.view = v;
     $("#map-entity-pick").hidden = v !== "entity";
-    $("#map-galaxy-pick").hidden = !v.startsWith("galaxy");
+    $("#map-galaxy-pick").hidden = !isPlanets(v);
+    $("#map-query").hidden = $("#map-query").hidden || !isPlanets(v);
+    $("#mq-near-label").hidden = v !== "solar";
     if (quiet) return;
     if (v === "model") showModel().catch((e) => say(e.message, "error"));
     else if (v === "entity") { if (m.focus) openEntity(m.focus.type, m.focus.id).catch((e) => say(e.message, "error")); else { clear(); note("Choose a type and an entity, then Show."); } }
-    else showGalaxy(v === "galaxy3d" ? "3d" : "2d").catch((e) => say(e.message, "error"));
+    else showGalaxy(v === "galaxy3d" ? "3d" : v === "solar" ? "solar" : "2d").catch((e) => say(e.message, "error"));
   }
 
   async function download(fmt) {
@@ -338,6 +583,20 @@ const VMMap = (() => {
     const types = m.model.elements.nodes.map((n) => n.data);
     $("#map-type").replaceChildren(...types.map((t) => new Option(`${t.label} (${num(t.count)})`, t.id)));
     m.rules = await api("/api/v1/graph/importance");
+    m.fields = await api("/api/v1/graph/fields").catch(() => ({}));
+    for (const t of types) if (m.fields[t.id]) t.help = m.fields[t.id].help;
+    buildTypeFilter();
+    $("#map-reset").addEventListener("click", reset);
+    $("#map-query-open").addEventListener("click", () => {
+      $("#map-query").hidden = !$("#map-query").hidden;
+      if (!$("#map-query").hidden && !$("#mq-where").children.length) fillQueryFields();
+    });
+    $("#mq-add").addEventListener("click", addCondition);
+    $("#map-query").addEventListener("submit", (e) => runQuery(e).catch((er) => say(er.message, "error")));
+    $("#mq-clear").addEventListener("click", clearQuery);
+    $("#map-steps").addEventListener("change", () => {
+      if (VMGalaxy.centre >= 0) VMGalaxy.center(VMGalaxy.centre, { back: true, depth: Number($("#map-steps").value) }).catch((e) => say(e.message, "error"));
+    });
     $("#map-view").addEventListener("change", () => setView($("#map-view").value));
     $("#map-type").addEventListener("change", () => { $("#map-id").value = ""; fillIds(); });
     $("#map-go").addEventListener("click", () => openEntity($("#map-type").value, pickedId()).catch((e) => say(e.message, "error")));
