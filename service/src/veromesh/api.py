@@ -981,7 +981,7 @@ def create_app(
             text, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}.{ext}"'}
         )
 
-    @app.post("/api/v1/import/standards", dependencies=need(auth.STEWARD_OR_CONNECTOR), tags=["standards"])
+    @app.post("/api/v1/import/standards", dependencies=need(auth.CONNECTOR), tags=["standards"])
     async def import_standards(
         request: Request,
         s: Svc,
@@ -996,7 +996,8 @@ def create_app(
         Individuals of the meta-model's classes, or of the organization's own classes declared
         subclasses or equivalents of them, become entities; a SKOS concept scheme becomes a
         hierarchy of ``skosAs`` (capabilities, objectives or processes). What fits no type is
-        reported, not loaded, for a steward to place.
+        reported, not loaded, for a steward to place. Uploads are for administrators (and connectors:
+        a scheduled job loading the organization's own files).
 
         ``preview=true`` only reports. Otherwise a changeset is opened (merge) with the items, to
         validate and commit as usual (``/api/v1/changesets/{id}/validate``, ``/commit``): every

@@ -43,6 +43,7 @@
       <li><a href="#admin-lineage">Lineage</a></li>
       <li><a href="#admin-governance">Governance</a></li>
       <li><a href="#admin-mapcolours">Model map</a></li>
+      <li><a href="#admin-import">Import</a></li>
     </ul>
     <h2>Words</h2>
     <ul><li><a href="#words">What the words mean</a></li></ul>
@@ -214,6 +215,19 @@
       <li><b>Importance</b> sets each planet's size: by default what depends on it (how many references point at it), or for a type, references of one kind or one of its fields, mixed with what depends on it by the slider. <b>Entities per solar system</b> sets how many stars the galaxy has.</li>
       <li><b>Attestation confidence</b> sets how close each planet orbits in the solar view: a score for each attestation status and each source fidelity band, how much each counts, and what each finding takes off.</li>
     </ul>
+  </section>
+
+  <section id="admin-import" class="help-page">
+    <h1>Import</h1>
+    <p>Load an ontology, vocabulary or capability map the organization already holds, in W3C standards: OWL 2 / RDF or SKOS, as Turtle, JSON-LD, RDF/XML or N-Triples. Uploads are for administrators.</p>
+    <ol>
+      <li>Choose the <b>file</b> and give the <b>source name</b> its facts will carry (the model and the decision log name it).</li>
+      <li>If the file holds a SKOS concept scheme (a taxonomy), choose what its <b>concepts are</b>: business capabilities, objectives or processes. Each becomes one, under its broader concept. Otherwise the concepts are listed, not loaded.</li>
+      <li><b>Preview</b> shows what would come in and what does not fit. Nothing is loaded.</li>
+      <li><b>Load and check</b> loads what fits as a changeset and checks it against the whole model: errors stop it; warnings (an entity with no owner yet) do not.</li>
+      <li><b>Commit</b> puts it in the model. Each fact keeps its source and is unconfirmed until its owner attests it, on the steward screen's Facts to confirm.</li>
+    </ol>
+    <p><b>What fits:</b> individuals of the model's own classes, and of the organization's classes declared a kind of them (<code>rdfs:subClassOf</code> or <code>owl:equivalentClass</code>), such as their Application declared a kind of System. <b>What does not:</b> other classes, properties the model does not have, and SKOS concepts with no type chosen are listed for a steward to place.</p>
   </section>
 
   <section id="words" class="help-page">

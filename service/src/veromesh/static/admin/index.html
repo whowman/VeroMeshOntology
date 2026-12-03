@@ -26,6 +26,7 @@
   <button role="tab" data-tab="lineage" title="Rolling the catalog's lineage up to flows between systems.">Lineage</button>
   <button role="tab" data-tab="governance" title="The rules VeroMesh governs by.">Governance</button>
   <button role="tab" data-tab="mapcolours" title="The Model map's colours, planet sizes and attestation confidence.">Model map</button>
+  <button role="tab" data-tab="import" title="Load an ontology, vocabulary or capability map the organization already holds (OWL 2 / RDF or SKOS).">Import</button>
 </nav>
 
 <main>
@@ -265,6 +266,36 @@
         <button type="button" id="conf-reset" title="Work out attestation confidence as VeroMesh's defaults again." class="secondary">Back to VeroMesh's defaults</button>
       </div>
     </form>
+  </section>
+  <section id="tab-import" class="tab" hidden>
+    <p class="lead">Load an ontology, vocabulary or capability map the organization already holds, in W3C standards (OWL 2 / RDF or SKOS), into the model as a source. What fits the model's entity types comes in as a changeset, checked like any source's; every fact keeps its source and waits for its owner's attestation (the steward screen's Facts to confirm). What fits no type is listed below, not loaded, for a steward to place. Uploads are for administrators.</p>
+    <form id="imp-form" class="settings">
+      <label title="The file: Turtle (.ttl), JSON-LD (.jsonld, .json), RDF/XML (.rdf, .owl, .xml) or N-Triples (.nt).">File <input type="file" id="imp-file" accept=".ttl,.jsonld,.json,.rdf,.owl,.xml,.nt" required></label>
+      <label title="The source these facts come from, as it will be named in the model and on the decision log: lowercase letters, digits and hyphens.">Source name <input type="text" id="imp-source" placeholder="acme-capability-map" pattern="[a-z0-9][a-z0-9-]{0,62}" required></label>
+      <label title="The file's format. Worked out from its name unless you choose.">Format
+        <select id="imp-format">
+          <option value="">From the file name</option>
+          <option value="turtle">Turtle</option>
+          <option value="jsonld">JSON-LD</option>
+          <option value="xml">RDF/XML</option>
+          <option value="nt">N-Triples</option>
+        </select>
+      </label>
+      <label title="What the file's SKOS concepts are, if it holds a concept scheme (a taxonomy): each concept becomes one of these, under its broader concept. Leave as 'Not loaded' to have them listed instead.">SKOS concepts are
+        <select id="imp-skos">
+          <option value="">Not loaded (listed below)</option>
+          <option value="capabilities">Business capabilities (a capability map)</option>
+          <option value="objectives">Objectives</option>
+          <option value="processes">Processes</option>
+        </select>
+      </label>
+      <div class="buttons">
+        <button type="submit" class="secondary" title="Read the file and show what would come in, and what does not fit. Nothing is loaded.">Preview</button>
+        <button type="button" id="imp-load" class="primary" title="Load what fits as a changeset, and check it against the whole model. Nothing is in the model until you commit.">Load and check</button>
+        <button type="button" id="imp-commit" class="primary" hidden title="Commit the checked changeset: its facts enter the model as this source's, unconfirmed until their owners attest them.">Commit</button>
+      </div>
+    </form>
+    <div id="imp-report"></div>
   </section>
 </main>
 
