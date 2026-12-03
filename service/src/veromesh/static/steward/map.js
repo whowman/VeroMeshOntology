@@ -10,7 +10,8 @@
 const VMMap = (() => {
   const G = window.VMGraph;
   const m = { cy: null, palette: null, model: null, rules: null, view: "solar", focus: null, ready: false, types: null, fields: null };
-  const isPlanets = (v) => v === "solar" || v.startsWith("galaxy");
+  const isPlanets = (v) => v.startsWith("solar") || v.startsWith("galaxy");
+  const isSolar = (v) => v.startsWith("solar");
   const typeLabel = (t) => { const n = m.model && m.model.elements.nodes.find((x) => x.data.id === t); return n ? n.data.label : t; };
 
   const color = (type) => (m.palette.types[type] || m.palette.text);
@@ -324,7 +325,7 @@ const VMMap = (() => {
       r.append(rg, el("span", null, st));
       rows.push(r);
     }
-    rows.push(el("p", "meta", m.view === "solar"
+    rows.push(el("p", "meta", isSolar(m.view)
       ? "Size: importance (hover a type for how it is worked out). Distance from the sun: attestation confidence, closer is more confident. Each type has its own sector. A moon: findings name the entity. Faded: not connected to what is selected."
       : "Size: importance (hover a type for how it is worked out; set on Administration > Model map). Ringed planets are the stars of their solar systems. A moon: findings name the entity. Faded: not connected to what is selected."));
     box.replaceChildren(...rows);
@@ -492,7 +493,7 @@ const VMMap = (() => {
     $("#map-find").value = "";
     $("#map-trail").hidden = true;
     m.focus = null;
-    if (m.view === "solar" && (typeof VMGalaxy !== "undefined") && VMGalaxy.header) {
+    if (isSolar(m.view) && (typeof VMGalaxy !== "undefined") && VMGalaxy.header) {
       VMGalaxy.reset();
       $("#map-detail").replaceChildren(el("p", "meta", "Click a planet to see it here."));
       note("Back to the start: the whole organization.");
@@ -550,11 +551,11 @@ const VMMap = (() => {
     $("#map-entity-pick").hidden = v !== "entity";
     $("#map-galaxy-pick").hidden = !isPlanets(v);
     $("#map-query").hidden = $("#map-query").hidden || !isPlanets(v);
-    $("#mq-near-label").hidden = v !== "solar";
+    $("#mq-near-label").hidden = !isSolar(v);
     if (quiet) return;
     if (v === "model") showModel().catch((e) => say(e.message, "error"));
     else if (v === "entity") { if (m.focus) openEntity(m.focus.type, m.focus.id).catch((e) => say(e.message, "error")); else { clear(); note("Choose a type and an entity, then Show."); } }
-    else showGalaxy(v === "galaxy3d" ? "3d" : v === "solar" ? "solar" : "2d").catch((e) => say(e.message, "error"));
+    else showGalaxy(v === "galaxy3d" ? "3d" : isSolar(v) ? v : "2d").catch((e) => say(e.message, "error"));
   }
 
   async function download(fmt) {

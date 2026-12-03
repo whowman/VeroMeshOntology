@@ -25,6 +25,9 @@ const VMGalaxy = (() => {
     conf: null, posS: null, base: null, vis: null, center: -1, trail: [], types: null, query: null,
     shown: null, depth: 1, sun: null, orbits: null, R: null, down: null, near: null,
   };
+  // The solar view comes flat (solar) or as a sphere to fly around (solar3d); the galaxy flat (2d) or in 3D.
+  const solar = () => s.mode === "solar" || s.mode === "solar3d";
+  const deep = () => s.mode === "3d" || s.mode === "solar3d";
   const DIM = 0.16; // how much of a planet shows when it is not connected to what is selected
 
   // ---------------------------------------------------------------- shaders
@@ -273,9 +276,12 @@ const VMGalaxy = (() => {
       const u = Math.min(0.97, Math.max(0.03, 0.4 * along + 0.6 * spread));
       const rIn = edges[b], rOut = edges[b + 1];
       const r = Math.sqrt(rIn * rIn + (rOut * rOut - rIn * rIn) * u);
-      pos[3 * i] = r * Math.cos(ang);
-      pos[3 * i + 1] = r * Math.sin(ang);
-      pos[3 * i + 2] = 0;
+      // In 3D the planets lie on spheres round the sun: a type's slice of the sky is a band of
+      // longitude, and the latitude spreads them from pole to pole (evenly over the sphere's area).
+      const lat = s.mode === "solar3d" ? Math.asin(2 * mix(i + 104729) - 1) * 0.88 : 0;
+      pos[3 * i] = r * Math.cos(lat) * Math.cos(ang);
+      pos[3 * i + 1] = r * Math.cos(lat) * Math.sin(ang);
+      pos[3 * i + 2] = r * Math.sin(lat);
       const edge = r + s.size[i] * k * 1.3;
       if (vis[i] > 0 && edge > reach[t]) reach[t] = edge;
     }
@@ -284,7 +290,7 @@ const VMGalaxy = (() => {
   }
 
   function sizeK() {
-    if (s.mode !== "solar" || !s.R) return 1;
+    if (!solar() || !s.R) return 1;
     const shown = s.shown ? s.shown.length : s.n;
     return Math.min(4, Math.max(1, Math.sqrt((Math.PI * s.R.R1 * s.R.R1) / Math.max(shown, 1)) / 4));
   }
@@ -314,7 +320,7 @@ const VMGalaxy = (() => {
   function drawSolar() {
     for (const o of [s.sun, s.orbits]) if (o) { s.scene.remove(o); o.traverse((x) => { if (x.geometry) x.geometry.dispose(); if (x.material) { if (x.material.map) x.material.map.dispose(); x.material.dispose(); } }); }
     s.sun = s.orbits = null;
-    if (s.mode !== "solar") return;
+    if (!solar()) return;
     const colour = s.center >= 0 ? (s.palette.types[s.header.types[s.type[s.center]]] || s.palette.text) : (s.palette.sun || "#E8A84A");
     const sun = new T.Sprite(new T.SpriteMaterial({ map: sunTexture(colour), transparent: true, depthWrite: false }));
     sun.scale.set(s.R.sun * 4, s.R.sun * 4, 1);
@@ -335,7 +341,8 @@ const VMGalaxy = (() => {
       for (const [gi, d] of s.near) if (d === 1 && s.base[gi] > 0) direct.push(gi);
       if (direct.length && direct.length <= 5000) {
         const p = new Float32Array(direct.length * 6);
-        direct.forEach((gi, k) => p.set([0, 0, -0.5, s.posS[3 * gi], s.posS[3 * gi + 1], -0.5], 6 * k));
+        const flat = s.mode === "solar";
+        direct.forEach((gi, k) => p.set([0, 0, flat ? -0.5 : 0, s.posS[3 * gi], s.posS[3 * gi + 1], flat ? -0.5 : s.posS[3 * gi + 2]], 6 * k));
         const geo = new T.BufferGeometry();
         geo.setAttribute("position", new T.BufferAttribute(p, 3));
         const opacity = 0.3 * Math.min(1, Math.sqrt(40 / direct.length));
@@ -382,7 +389,7 @@ const VMGalaxy = (() => {
     s.scene = new T.Scene();
 
     const g = new T.BufferGeometry();
-    if (s.mode === "solar") solarLayout();
+    if (solar()) solarLayout();
     g.setAttribute("position", new T.BufferAttribute(positions(), 3));
     g.setAttribute("aVis", new T.BufferAttribute(s.vis, 1));
     g.setAttribute("aSize", new T.BufferAttribute(s.size, 1));
@@ -398,7 +405,7 @@ const VMGalaxy = (() => {
       transparent: true,
       depthWrite: true,
       uniforms: {
-        uScale: { value: 1 }, uOrtho: { value: s.mode === "3d" ? 0 : 1 }, uSel: { value: -1 }, uK: { value: sizeK() },
+        uScale: { value: 1 }, uOrtho: { value: deep() ? 0 : 1 }, uSel: { value: -1 }, uK: { value: sizeK() },
         uColors: { value: c.types }, uStatus: { value: c.st },
         uMoon: { value: hex(s.palette.text) }, uSelColor: { value: hex(s.palette.text) },
       },
@@ -409,7 +416,7 @@ const VMGalaxy = (() => {
 
     drawSolar();
     const extent = galaxyExtent();
-    if (s.mode === "3d") {
+    if (deep()) {
       s.camera = new T.PerspectiveCamera(50, w / h, extent / 5000, extent * 20);
       s.camera.position.set(0, -extent * 1.7, extent * 1.5);
       s.camera.up.set(0, 0, 1);
@@ -419,7 +426,7 @@ const VMGalaxy = (() => {
     } else {
       s.camera = new T.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, -extent * 4, extent * 4);
       s.camera.position.set(0, 0, extent * 2);
-      s.camera.zoom = Math.min(w, h) / (2.1 * extent);
+      s.camera.zoom = Math.min(w, h) / ((w < 700 ? 2.35 : 2.1) * extent);
       s.camera.updateProjectionMatrix();
       s.controls = new G.MapControls(s.camera, s.renderer.domElement);
       s.controls.enableRotate = false;
@@ -470,10 +477,10 @@ const VMGalaxy = (() => {
     return new T.Points(g, new T.PointsMaterial({ color: hex(s.palette.edge), size: 1.2, sizeAttenuation: false }));
   }
 
-  function positions() { return s.mode === "3d" ? s.pos3 : s.mode === "solar" ? s.posS : s.pos2; }
+  function positions() { return s.mode === "3d" ? s.pos3 : solar() ? s.posS : s.pos2; }
 
   function galaxyExtent() {
-    if (s.mode === "solar") {
+    if (solar()) {
       let reach = s.R.edges[1];
       for (const sec of s.sectors || []) reach = Math.max(reach, sec.reach || 0);
       return reach * 1.38; // room outside the planets for the types' names
@@ -488,7 +495,7 @@ const VMGalaxy = (() => {
     const w = s.host.clientWidth, h = s.host.clientHeight;
     if (!w || !h) return;
     s.renderer.setSize(w, h);
-    if (s.mode === "3d") s.camera.aspect = w / h;
+    if (deep()) s.camera.aspect = w / h;
     else Object.assign(s.camera, { left: -w / 2, right: w / 2, top: h / 2, bottom: -h / 2 });
     s.camera.updateProjectionMatrix();
     redraw();
@@ -496,7 +503,7 @@ const VMGalaxy = (() => {
 
   function scale() {
     const h = s.renderer.domElement.height;
-    if (s.mode === "3d") return h / (2 * Math.tan((s.camera.fov * Math.PI) / 360));
+    if (deep()) return h / (2 * Math.tan((s.camera.fov * Math.PI) / 360));
     return (h / (s.camera.top - s.camera.bottom)) * s.camera.zoom;
   }
 
@@ -518,7 +525,7 @@ const VMGalaxy = (() => {
     const m = new T.Matrix4().multiplyMatrices(s.camera.projectionMatrix, s.camera.matrixWorldInverse).elements;
     const W = s.renderer.domElement.clientWidth, H = s.renderer.domElement.clientHeight;
     const k = scale() / (s.renderer.getPixelRatio() || 1);
-    const ortho = s.mode !== "3d";
+    const ortho = !deep();
     return (x, y, z, r) => {
       const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
       if (cw <= 0) return null;
@@ -543,7 +550,7 @@ const VMGalaxy = (() => {
       const reach = Math.max(q[2], 5);
       const d2 = dx * dx + dy * dy;
       if (d2 > reach * reach) continue;
-      const d = s.mode === "3d" ? q[3] : d2;
+      const d = deep() ? q[3] : d2;
       if (d < bestD) { bestD = d; best = i; }
     }
     return best;
@@ -569,7 +576,7 @@ const VMGalaxy = (() => {
   // Names on the map: each system's, then each planet's once it is big enough to read.
   function labels() {
     if (!s.overlay || !s.header) return;
-    if (s.mode === "solar") { solarLabels(); return; }
+    if (solar()) { solarLabels(); return; }
     const P = projector();
     const W = s.renderer.domElement.clientWidth, H = s.renderer.domElement.clientHeight;
     const shown = [];
@@ -665,7 +672,12 @@ const VMGalaxy = (() => {
       const t = `${typeLabel(s.header.types[sec.t])} · ${num(sec.count)}`;
       // Anchored by its inner edge, so the name runs outward from the circle, clear of the planets.
       const w = t.length * 7.4, h = 18;
-      const cx = q[0] + (w / 2) * Math.cos(a), cy = q[1] - (h / 2) * Math.sin(a);
+      let cx = q[0] + (w / 2) * Math.cos(a), cy = q[1] - (h / 2) * Math.sin(a);
+      // In a narrow window, slide the name along the edge rather than off it.
+      if (cx - w / 2 < 4) cx = w / 2 + 4;
+      if (cx + w / 2 > W - 4) cx = W - w / 2 - 4;
+      if (cy - h / 2 < 4) cy = h / 2 + 4;
+      if (cy + h / 2 > H - 4) cy = H - h / 2 - 4;
       put("sys", t, cx, cy + h / 2, w, h);
     }
     const pos = s.posS;
@@ -678,7 +690,7 @@ const VMGalaxy = (() => {
       for (let j = 0; j < n; j++) {
         const i = list ? list[j] : j;
         if (s.vis[i] < 0.5 || i === s.center) continue;
-        const p = P(pos[3 * i], pos[3 * i + 1], 0, s.size[i] * k1);
+        const p = P(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2], s.size[i] * k1);
         if (!p || p[2] < 4 || p[0] < 0 || p[0] > W || p[1] < 0 || p[1] > H) continue;
         big.push([p[2], i, p[0], p[1] + p[2] + 2]);
       }
@@ -719,7 +731,7 @@ const VMGalaxy = (() => {
       base[i] = v;
       if (v && (near || types || inQuery)) shown.push(i);
     }
-    if (s.mode === "solar" && s.center >= 0) base[s.center] = 0; // it is the sun
+    if (solar() && s.center >= 0) base[s.center] = 0; // it is the sun
     s.shown = near || types || inQuery ? shown : null;
     dim();
   }
@@ -731,7 +743,7 @@ const VMGalaxy = (() => {
   }
 
   function relayout() {
-    if (s.mode !== "solar" || !s.points) return;
+    if (!solar() || !s.points) return;
     solarLayout();
     s.points.geometry.getAttribute("position").needsUpdate = true;
     s.points.material.uniforms.uK.value = sizeK();
@@ -743,13 +755,13 @@ const VMGalaxy = (() => {
     if (!s.renderer) return;
     const W = s.renderer.domElement.clientWidth || 800, H = s.renderer.domElement.clientHeight || 600;
     const extent = galaxyExtent();
-    if (s.mode === "3d") {
+    if (deep()) {
       s.controls.target.set(0, 0, 0);
       s.camera.position.set(0, -extent * 1.7, extent * 1.5);
     } else {
       s.controls.target.set(0, 0, 0);
       s.camera.position.set(0, 0, s.camera.position.z);
-      s.camera.zoom = Math.min(W, H) / (2.1 * extent);
+      s.camera.zoom = Math.min(W, H) / ((W < 700 ? 2.35 : 2.1) * extent);
       s.camera.updateProjectionMatrix();
     }
     s.controls.update();
@@ -780,9 +792,9 @@ const VMGalaxy = (() => {
     s.center = i;
     s.near = near;
     s.depth = depth;
-    if (s.mode !== "solar") {
-      s.mode = "solar";
-      if (s.hooks.mode) s.hooks.mode("solar");
+    if (!solar()) {
+      s.mode = s.mode === "3d" ? "solar3d" : "solar";
+      if (s.hooks.mode) s.hooks.mode(s.mode);
       applyVisibility();
       stop(true);
       build();
@@ -832,7 +844,7 @@ const VMGalaxy = (() => {
     Object.assign(s, { center: -1, near: null, trail: [], types: null, query: null, depth: 1 });
     unselect();
     applyVisibility();
-    if (s.mode === "solar") relayout(); else fit();
+    if (solar()) relayout(); else fit();
     redraw();
     if (s.hooks.trail) s.hooks.trail([]);
   }
@@ -858,7 +870,7 @@ const VMGalaxy = (() => {
     if (s.selected !== i || s.header.version !== v) return;
     drawReferences(i, d.references);
     // What is not connected to it fades (in the solar view centred on it, everything shown is).
-    if (!(s.mode === "solar" && i === s.center)) dim(new Set([i, ...d.references.map((r) => r.index)]));
+    if (!(solar() && i === s.center)) dim(new Set([i, ...d.references.map((r) => r.index)]));
     else dim();
     redraw();
     s.hooks.detail(d, { flyTo, select, center, openEntity: s.hooks.openEntity });
@@ -883,7 +895,7 @@ const VMGalaxy = (() => {
   }
 
   function flyTo(i, andSelect) {
-    if (s.vis[i] < 0.01 && !(s.mode === "solar" && i === s.center)) {
+    if (s.vis[i] < 0.01 && !(solar() && i === s.center)) {
       // Filtered out: show everything again so the planet can be seen.
       Object.assign(s, { types: null, query: null });
       if (s.center >= 0 && !(s.near && s.near.has(i))) Object.assign(s, { center: -1, near: null, trail: [] });
@@ -893,8 +905,8 @@ const VMGalaxy = (() => {
     }
     const pos = positions();
     const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2];
-    const sy = s.mode === "solar" ? { radius: Math.max(6, s.R.R1 / 40) } : systemOf(i);
-    if (s.mode === "3d") {
+    const sy = solar() ? { radius: Math.max(6, s.R.R1 / 40) } : systemOf(i);
+    if (deep()) {
       const dir = new T.Vector3().subVectors(s.camera.position, s.controls.target).normalize();
       const dist = Math.min(Math.max(sy.radius * 1.4, 18), 30);
       s.controls.target.set(x, y, z);
@@ -957,7 +969,7 @@ const VMGalaxy = (() => {
     await load();
     if (was === s.header.version) {
       // Same model: keep the centre, filters and query across a change of view.
-      if (mode !== "solar" && s.center >= 0) Object.assign(s, { center: -1, near: null, trail: [] });
+      if (mode !== "solar" && mode !== "solar3d" && s.center >= 0) Object.assign(s, { center: -1, near: null, trail: [] });
       applyVisibility();
       if (hooks.trail) hooks.trail(trail());
     }
@@ -965,13 +977,13 @@ const VMGalaxy = (() => {
     if (!s.n) { host.replaceChildren(); hooks.note("The model is empty."); return s.header; }
     build();
     const t2 = performance.now();
-    const what = mode === "solar"
+    const what = mode === "solar" || mode === "solar3d"
       ? `${num(s.n)} entities in orbit round the organization: the closer, the more confident.`
       : `${num(s.n)} entities in ${num(s.header.systems.length)} solar systems.`;
     hooks.note(
       `${what} Loaded in ${Math.round(t1 - t0)} ms, drawn in ${Math.round(t2 - t1)} ms. ` +
       (s.header.stale ? "This is the layout from before the latest change; the new one is being built and will appear by itself. " : "") +
-      (mode === "3d" ? "Drag to turn, scroll to zoom, right-drag to move." : "Drag to move, scroll to zoom.") +
+      (mode === "3d" || mode === "solar3d" ? "Drag to turn, scroll to zoom, right-drag to move." : "Drag to move, scroll to zoom.") +
       " Click a planet for its details; double-click to fly to it; right-click to put it at the centre.",
     );
     watch();
