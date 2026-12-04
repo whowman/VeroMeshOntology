@@ -203,8 +203,11 @@ def test_skos_without_a_type_is_reported_not_loaded(client):
     assert got["unmapped"]["schemes"] == ["https://acme.example/ont#caps"]
 
 
-def test_import_is_for_stewards_and_connectors_and_checks_its_input(client):
+def test_import_is_for_administrators_and_connectors_and_checks_its_input(client):
     assert imp(client, ACME, who=READER, preview="true").status_code == 403
+    assert imp(client, ACME, who=STEWARD, preview="true").status_code == 403
+    admin = h(token(roles=("VeroMesh.Admin",)))
+    assert imp(client, ACME, who=admin, preview="true").status_code == 200
     assert imp(client, ACME, format="csv").status_code == 422
     assert imp(client, "this is not turtle {").status_code == 422
     assert imp(client, ACME, skosAs="people").status_code == 422
