@@ -731,7 +731,7 @@ const VMMap = (() => {
     if (isSolar(m.view) && (typeof VMGalaxy !== "undefined") && VMGalaxy.header) {
       VMGalaxy.reset();
       $("#map-detail").replaceChildren(el("p", "meta", "Click a planet to see it here."));
-      note("Back to the start: the whole organization.");
+      note("Back to the start: the types round the organization. Click one to see all of its entities.");
       return;
     }
     if (typeof VMGalaxy !== "undefined" && VMGalaxy.header) VMGalaxy.reset();
