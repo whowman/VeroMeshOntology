@@ -1647,5 +1647,173 @@
     "keyed": false,
     "label": "Column bindings",
     "type": "column-bindings"
+  },
+  {
+    "fields": [
+      {
+        "help": "Short unique key, used to reference this row from other sheets. Letters, digits, '.', '_' or '-'.",
+        "key": "id",
+        "kind": "id",
+        "label": "ID",
+        "multi": false,
+        "required": true
+      },
+      {
+        "help": "Display name of the data contract.",
+        "key": "name",
+        "kind": "label",
+        "label": "Name",
+        "multi": false,
+        "required": true
+      },
+      {
+        "help": "ID of the data product whose promises the contract states.",
+        "key": "dataProduct",
+        "kind": "ref",
+        "label": "Data product",
+        "multi": false,
+        "required": true,
+        "targets": [
+          "data-products"
+        ]
+      },
+      {
+        "help": "The contract's version as its authors number it, e.g. 1.2.0.",
+        "key": "version",
+        "kind": "text",
+        "label": "Version",
+        "multi": false,
+        "required": false
+      },
+      {
+        "help": "proposed, draft, active, deprecated or retired, as in the Open Data Contract Standard.",
+        "key": "status",
+        "kind": "str_enum",
+        "label": "Status",
+        "multi": false,
+        "required": false,
+        "values": [
+          "proposed",
+          "draft",
+          "active",
+          "deprecated",
+          "retired"
+        ]
+      },
+      {
+        "help": "ID of the role that owns this (ownership always sits with a role, not a person).",
+        "key": "ownerRole",
+        "kind": "ref",
+        "label": "Owner role",
+        "multi": false,
+        "required": false,
+        "targets": [
+          "roles"
+        ]
+      },
+      {
+        "help": "The contract's own ID in its ODCS document, so a later version updates this one.",
+        "key": "odcsId",
+        "kind": "text",
+        "label": "ODCS ID",
+        "multi": false,
+        "required": false
+      }
+    ],
+    "help": "What a data product promises its consumers, one version at a time, usually imported from an Open Data Contract Standard (ODCS) document. Its fields are in Contract fields.",
+    "keyed": true,
+    "label": "Data contracts",
+    "type": "data-contracts"
+  },
+  {
+    "fields": [
+      {
+        "help": "Short unique key, used to reference this row from other sheets. Letters, digits, '.', '_' or '-'.",
+        "key": "id",
+        "kind": "id",
+        "label": "ID",
+        "multi": false,
+        "required": true
+      },
+      {
+        "help": "ID of the data contract the field belongs to.",
+        "key": "dataContract",
+        "kind": "ref",
+        "label": "Data contract",
+        "multi": false,
+        "required": true,
+        "targets": [
+          "data-contracts"
+        ]
+      },
+      {
+        "help": "The field as the contract names it: the object and the property, e.g. invoices.supplier_iban.",
+        "key": "field",
+        "kind": "text",
+        "label": "Field",
+        "multi": false,
+        "required": true
+      },
+      {
+        "help": "ID of the business data element the field carries. Unbound fields are findings.",
+        "key": "dataElement",
+        "kind": "ref",
+        "label": "Data element",
+        "multi": false,
+        "required": false,
+        "targets": [
+          "data-elements"
+        ]
+      },
+      {
+        "help": "The field's type, as in the Open Data Contract Standard.",
+        "key": "logicalType",
+        "kind": "str_enum",
+        "label": "Logical type",
+        "multi": false,
+        "required": false,
+        "values": [
+          "string",
+          "number",
+          "integer",
+          "date",
+          "timestamp",
+          "time",
+          "boolean",
+          "object",
+          "array"
+        ]
+      },
+      {
+        "help": "yes or no: whether the contract promises it is always present.",
+        "key": "required",
+        "kind": "bool",
+        "label": "Required",
+        "multi": false,
+        "required": false,
+        "values": [
+          "yes",
+          "no"
+        ]
+      },
+      {
+        "help": "How sensitive the contract says the field is. Less sensitive than its data element is a finding.",
+        "key": "classification",
+        "kind": "iri_enum",
+        "label": "Classification",
+        "multi": false,
+        "required": false,
+        "values": [
+          "Public",
+          "Internal",
+          "Confidential",
+          "Restricted"
+        ]
+      }
+    ],
+    "help": "The fields a data contract promises, each bound to the business data element it carries.",
+    "keyed": true,
+    "label": "Contract fields",
+    "type": "contract-fields"
   }
 ]

@@ -333,7 +333,7 @@ const VMGalaxy = (() => {
   // The first step of the solar view: one planet per type on a ring round the organization, its
   // size by how many entities it has (only the chosen types when type filters are on).
   function typesLayout() {
-    const counts = new Float64Array(16);
+    const counts = new Float64Array(s.header.types.length);
     const only = s.types ? new Set(s.types.map((t) => s.header.types.indexOf(t))) : null;
     for (let i = 0; i < s.n; i++) if (!only || only.has(s.type[i])) counts[s.type[i]]++;
     const list = [];

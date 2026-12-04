@@ -29,6 +29,7 @@ dependencies = [
     "numpy>=1.26",              # BSD-3-Clause; the Model map's galaxy layout (galaxy.py)
     "openpyxl>=3.1,<4",         # MIT; reading workbooks for candidate facts (documents.py)
     "python-docx>=1.1,<2",      # MIT; reading Word documents for candidate facts (documents.py)
+    "pyyaml>=6,<7",             # MIT; reading ODCS data contracts (contracts.py)
 ]
 
 [project.scripts]

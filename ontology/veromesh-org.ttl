@@ -155,6 +155,16 @@ vmo:DataElement
     rdfs:label "Business data element" ;
     skos:definition "A business-level data item, e.g. 'supplier bank account number'. Physical columns in the data catalog are bound to it by column bindings." .
 
+vmo:DataContract
+    a owl:Class ;
+    rdfs:label "Data contract" ;
+    skos:definition "One version of what a data product promises its consumers: its fields, their types and whether each is required, as an Open Data Contract Standard (ODCS) document states them. Each field is bound to the business data element it carries, so a change to the contract can be traced to what depends on those elements." .
+
+vmo:ContractField
+    a owl:Class ;
+    rdfs:label "Contract field" ;
+    skos:definition "One field a data contract promises: its name, logical type, whether it is required and its classification, bound to the business data element it carries. Unbound, or bound to an element its data product does not hold, it is a finding for the data product's owner." .
+
 vmo:ColumnBinding
     a owl:Class ;
     rdfs:label "Column binding" ;
@@ -287,7 +297,7 @@ vmo:bounds
 vmo:ownedBy
     a owl:ObjectProperty ;
     rdfs:label "owned by" ;
-    rdfs:domain [ a owl:Class ; owl:unionOf ( vmo:KPI vmo:BusinessCapability vmo:Process vmo:Policy vmo:DataProduct vmo:System vmo:DataElement ) ] ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( vmo:KPI vmo:BusinessCapability vmo:Process vmo:Policy vmo:DataProduct vmo:System vmo:DataElement vmo:DataContract ) ] ;
     rdfs:range vmo:Role ;
     owl:inverseOf vmo:owns .
 
@@ -495,6 +505,77 @@ vmo:containsElement
     rdfs:label "contains element" ;
     rdfs:domain vmo:DataProduct ;
     rdfs:range vmo:DataElement .
+
+## Data contracts
+
+vmo:contractFor
+    a owl:ObjectProperty ;
+    rdfs:label "contract for" ;
+    rdfs:domain vmo:DataContract ;
+    rdfs:range vmo:DataProduct ;
+    skos:definition "The data product whose promises the contract states." .
+
+vmo:contractVersion
+    a owl:DatatypeProperty ;
+    rdfs:label "contract version" ;
+    rdfs:domain vmo:DataContract ;
+    rdfs:range xsd:string ;
+    skos:definition "The contract's version as its authors number it, e.g. 1.2.0." .
+
+vmo:contractStatus
+    a owl:DatatypeProperty ;
+    rdfs:label "contract status" ;
+    rdfs:domain vmo:DataContract ;
+    rdfs:range xsd:string ;
+    skos:definition "proposed, draft, active, deprecated or retired, as in the Open Data Contract Standard." .
+
+vmo:odcsId
+    a owl:DatatypeProperty ;
+    rdfs:label "ODCS ID" ;
+    rdfs:domain vmo:DataContract ;
+    rdfs:range xsd:string ;
+    skos:definition "The contract's own ID in its ODCS document, so a later version is matched to it." .
+
+vmo:hasContractField
+    a owl:ObjectProperty ;
+    rdfs:label "has contract field" ;
+    rdfs:domain vmo:DataContract ;
+    rdfs:range vmo:ContractField .
+
+vmo:fieldName
+    a owl:DatatypeProperty ;
+    rdfs:label "field name" ;
+    rdfs:domain vmo:ContractField ;
+    rdfs:range xsd:string ;
+    skos:definition "The field as the contract names it: the object and the property, e.g. invoices.supplier_iban." .
+
+vmo:carriesElement
+    a owl:ObjectProperty ;
+    rdfs:label "carries element" ;
+    rdfs:domain vmo:ContractField ;
+    rdfs:range vmo:DataElement ;
+    skos:definition "The business data element the field carries." .
+
+vmo:logicalType
+    a owl:DatatypeProperty ;
+    rdfs:label "logical type" ;
+    rdfs:domain vmo:ContractField ;
+    rdfs:range xsd:string ;
+    skos:definition "string, number, integer, date, timestamp, time, boolean, object or array, as in the Open Data Contract Standard." .
+
+vmo:fieldRequired
+    a owl:DatatypeProperty ;
+    rdfs:label "field required" ;
+    rdfs:domain vmo:ContractField ;
+    rdfs:range xsd:boolean ;
+    skos:definition "Whether the contract promises the field is always present." .
+
+vmo:fieldClassification
+    a owl:ObjectProperty ;
+    rdfs:label "field classification" ;
+    rdfs:domain vmo:ContractField ;
+    rdfs:range skos:Concept ;
+    skos:definition "How sensitive the contract says the field is, a value from vmo:SensitivityScheme. Less sensitive than the element it carries is a finding." .
 
 vmo:authoritativeSource
     a owl:ObjectProperty ;

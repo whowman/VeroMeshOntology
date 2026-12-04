@@ -333,6 +333,20 @@
       </div>
     </form>
     <div id="doc-report"></div>
+
+    <h2 class="section">Data contracts</h2>
+    <p class="lead">Load a data contract in the Open Data Contract Standard (ODCS v3, YAML or JSON): what a data product promises its consumers, field by field. Each field is bound to the business data element it carries (a custom property <code>dataElement</code>, an authoritative definition or tag that is one of the element's catalog terms, or its business name), so a change to the contract can be traced to what depends on it. Fields bound to nothing, carrying an element the product does not hold, or classified below the element's sensitivity are listed here and become findings for the product's owner.</p>
+    <form id="odcs-form" class="settings">
+      <label title="The contract: an ODCS v3 document (.yaml, .yml or .json).">File <input type="file" id="odcs-file" accept=".yaml,.yml,.json" required></label>
+      <label title="The data product the contract is for, by its ID. Leave empty to use the contract's own dataProduct (a name or catalog URN).">Data product <input type="text" id="odcs-product" placeholder="from the contract"></label>
+      <label title="The source contracts come from, as named in the model and on the decision log. A new one is registered with the catalog.">Source name <input type="text" id="odcs-source" value="contracts" pattern="[a-z0-9][a-z0-9-]{0,62}" required></label>
+      <div class="buttons">
+        <button type="submit" class="secondary" title="Read the contract and show each field's binding and problems. Nothing is loaded.">Preview</button>
+        <button type="button" id="odcs-load" class="primary" title="Load the contract and its fields as a changeset, checked against the whole model. Nothing is in the model until you commit.">Load and check</button>
+        <button type="button" id="odcs-commit" class="primary" hidden title="Commit the checked changeset: the contract enters the model as the source's, waiting for its owner's attestation.">Commit</button>
+      </div>
+    </form>
+    <div id="odcs-report"></div>
   </section>
 </main>
 

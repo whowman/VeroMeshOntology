@@ -34,6 +34,7 @@ from . import (
     catalog,
     changesets,
     clock,
+    contracts,
     coverage,
     decide,
     decisions,
@@ -1061,6 +1062,57 @@ def create_app(
         out["changeset"] = cs["id"]
         out["next"] = f"Validate and commit: /api/v1/changesets/{cs['id']}/validate, then /commit."
         return out
+
+    @app.post("/api/v1/import/contracts", dependencies=need(auth.CONNECTOR), tags=["standards"])
+    async def import_contract(
+        request: Request,
+        s: Svc,
+        source: str,
+        dataProduct: str | None = None,
+        preview: bool = False,
+    ) -> dict:
+        """Read an Open Data Contract Standard (ODCS v3) document (the body, YAML or JSON): one
+        data contract, for ``dataProduct`` (its ID; or the contract's own ``dataProduct``, by
+        name or catalog URN), and a contract field per property, each bound to the business data
+        element it carries (contracts.py says how) and checked: unbound, an element the product
+        does not contain, or classified below the element's sensitivity.
+
+        ``preview=true`` only reports. Otherwise a merge changeset of ``source`` holds the contract
+        and its fields, to validate and commit as usual; a new source is registered in the
+        ``catalog`` category. Uploads are for administrators (and connectors)."""
+        data = await request.body()
+        if not data:
+            raise HTTPException(422, "Send the contract as the request body.")
+        try:
+            doc = contracts.parse(data)
+            resolved, _ = prov._current(s.store)
+            got = contracts.read(doc, resolved, dataProduct)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        items = got.pop("items")
+        if preview:
+            return got
+        held = {x["source"]: x["category"] for x in changesets.list_sources(s.store)}
+        cats = {**held, **prov.categories(s.store)}
+        try:
+            if source not in cats:
+                prov.register_source(s.store, source, "catalog", description="Data contracts (ODCS)")
+            cs = changesets.create(
+                s.store,
+                source=source,
+                mode="merge",
+                kind="api",
+                description=f"Data contract {got['contract']['odcsId']}",
+                connector="odcs",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        changesets.add_items(s.store, cs["id"], items)
+        return {
+            **got,
+            "changeset": cs["id"],
+            "next": f"Validate and commit: /api/v1/changesets/{cs['id']}/validate, then /commit.",
+        }
 
     @app.post("/api/v1/import/documents", dependencies=need(auth.CONNECTOR), tags=["standards"])
     async def import_documents(

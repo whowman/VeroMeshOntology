@@ -292,6 +292,34 @@ Which physical columns in DataHub hold each business data element. One row per c
 | Data element | yes | ID of Data elements | ID of the data element the column holds. |
 | Column | yes | text | DataHub column URN: urn:li:schemaField:(<dataset URN>,<field path>). |
 
+## Data contracts
+
+What a data product promises its consumers, one version at a time, usually imported from an Open Data Contract Standard (ODCS) document. Its fields are in Contract fields.
+
+| Column | Required | Holds | What it means |
+| --- | --- | --- | --- |
+| ID | yes | ID | Unique key for this row (see the conventions above). |
+| Name | yes | text | Display name of the data contract. |
+| Data product | yes | ID of Data products | ID of the data product whose promises the contract states. |
+| Version |  | text | The contract's version as its authors number it, e.g. 1.2.0. |
+| Status |  | one of: `proposed`, `draft`, `active`, `deprecated`, `retired` | proposed, draft, active, deprecated or retired, as in the Open Data Contract Standard. |
+| Owner role |  | ID of Roles | ID of the role that owns this (ownership always sits with a role, not a person). |
+| ODCS ID |  | text | The contract's own ID in its ODCS document, so a later version updates this one. |
+
+## Contract fields
+
+The fields a data contract promises, each bound to the business data element it carries.
+
+| Column | Required | Holds | What it means |
+| --- | --- | --- | --- |
+| ID | yes | ID | Unique key for this row (see the conventions above). |
+| Data contract | yes | ID of Data contracts | ID of the data contract the field belongs to. |
+| Field | yes | text | The field as the contract names it: the object and the property, e.g. invoices.supplier_iban. |
+| Data element |  | ID of Data elements | ID of the business data element the field carries. Unbound fields are findings. |
+| Logical type |  | one of: `string`, `number`, `integer`, `date`, `timestamp`, `time`, `boolean`, `object`, `array` | The field's type, as in the Open Data Contract Standard. |
+| Required |  | one of: `yes`, `no` | yes or no: whether the contract promises it is always present. |
+| Classification |  | one of: `Public`, `Internal`, `Confidential`, `Restricted` | How sensitive the contract says the field is. Less sensitive than its data element is a finding. |
+
 # Other sheets
 
 ## System instances

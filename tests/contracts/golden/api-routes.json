@@ -1019,6 +1019,17 @@
       "422"
     ]
   },
+  "POST /api/v1/import/contracts": {
+    "params": [
+      "dataProduct? (query)",
+      "preview? (query)",
+      "source (query)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
   "POST /api/v1/import/documents": {
     "params": [
       "filename (query)",
