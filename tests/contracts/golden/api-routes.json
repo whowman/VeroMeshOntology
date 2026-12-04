@@ -998,6 +998,19 @@
       "422"
     ]
   },
+  "POST /api/v1/import/documents": {
+    "params": [
+      "filename (query)",
+      "minFit? (query)",
+      "only? (query)",
+      "preview? (query)",
+      "source (query)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
   "POST /api/v1/import/standards": {
     "params": [
       "format? (query)",
