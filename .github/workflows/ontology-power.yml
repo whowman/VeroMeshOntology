@@ -59,7 +59,7 @@ jobs:
             *" $hour "*) echo "It is $(TZ=America/New_York date '+%H:%M %Z'): turning the tool off." ;;
             *)
               echo "LATE=1" >> "$GITHUB_ENV"
-              echo "The nightly off started late, at $(TZ=America/New_York date '+%H:%M %Z'), outside the night (10 PM to 7 AM Eastern), so it changed nothing. Turn the tool off by hand (action off) if you meant to." >> "$GITHUB_STEP_SUMMARY" ;;
+              echo "The nightly off started late, at $(TZ=America/New_York date '+%H:%M %Z'), outside the night (10 PM to 7 AM Eastern), so it changed nothing. Turn the tool off by hand (action off) if you meant to." | tee -a "$GITHUB_STEP_SUMMARY" ;;
           esac
 
       - name: Sign in to Azure
@@ -77,13 +77,14 @@ jobs:
           case "${{ inputs.action || 'off' }}" in
             off)
               [ "$now" = 0 ] || az aks nodepool scale -g "$RG" --cluster-name "$AKS" -n "$POOL" --node-count 0 -o none
-              echo "The ontology tool is off. The assessment is untouched; the ontology's data stays on its disks (about \$8 a month)." >> "$GITHUB_STEP_SUMMARY" ;;
+              echo "The ontology tool is off. The assessment is untouched; the ontology's data stays on its disks (about \$8 a month)." | tee -a "$GITHUB_STEP_SUMMARY" ;;
             on)
               [ "$now" = "$COUNT" ] || az aks nodepool scale -g "$RG" --cluster-name "$AKS" -n "$POOL" --node-count "$COUNT" -o none
               echo "NODES_UP=1" >> "$GITHUB_ENV" ;;
             status)
               if [ "$now" = 0 ]; then state=off; else state="on ($now nodes)"; fi
-              echo "The ontology tool is $state." >> "$GITHUB_STEP_SUMMARY" ;;
+              echo "State: $state"
+              echo "The ontology tool is $state." | tee -a "$GITHUB_STEP_SUMMARY" ;;
             *) echo "::error::Unknown action '${{ inputs.action }}'" ; exit 1 ;;
           esac
 
@@ -97,4 +98,4 @@ jobs:
           az aks get-credentials -g "$RG" -n "$AKS" --overwrite-existing
           kubelogin convert-kubeconfig -l azurecli
           kubectl -n "$NAMESPACE" rollout status deploy/veromesh-api --timeout=15m
-          echo "The ontology tool is on: https://dev-ontology.veromesh.ai/steward/ (DataHub may take a few more minutes)." >> "$GITHUB_STEP_SUMMARY"
+          echo "The ontology tool is on: https://dev-ontology.veromesh.ai/steward/ (DataHub may take a few more minutes)." | tee -a "$GITHUB_STEP_SUMMARY"
