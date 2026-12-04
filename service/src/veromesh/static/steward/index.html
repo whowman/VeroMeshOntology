@@ -45,6 +45,7 @@
         <option value="solar3d">Solar in 3D</option>
         <option value="galaxy">Galaxy</option>
         <option value="galaxy3d">Galaxy in 3D</option>
+        <option value="groups">Group by</option>
         <option value="model">Model</option>
         <option value="entity">Entity</option>
       </select></label>
@@ -59,6 +60,11 @@
         <label title="How many references away from the entity to draw.">Steps out <select id="map-depth"><option>1</option><option selected>2</option><option>3</option></select></label>
         <button id="map-go" title="Draw this entity and its neighbours." class="primary" type="button">Show</button>
       </span>
+      <span id="map-group-pick" hidden>
+        <label title="The kind of entity to group.">Group <select id="map-group-type"></select></label>
+        <label title="One solar system per value of this field. Department reads through the owner role: the department of the people filling it.">by <select id="map-group-field"></select></label>
+      </span>
+      <label id="map-aspects-label" title="Saved aspects: queries kept to open again in one click, yours and those an administrator shared. Choosing one puts it at the centre.">Aspects <select id="map-aspects"><option value="">…</option></select></label>
       <span id="map-galaxy-pick">
         <label title="Find an entity by name and fly to it.">Find <input id="map-find" list="map-finds" placeholder="Name" size="24"></label>
         <datalist id="map-finds"></datalist>
@@ -95,6 +101,11 @@
       <button class="primary" type="submit">Show matches</button>
       <button id="mq-centre" class="secondary" type="button" title="Put the matches at the centre of the solar view: the sun takes the query's name, the matches ring it, and what they are related to orbits outside (within the chosen steps). The type filters then choose which related entities show.">Put the matches at the centre</button>
       <button id="mq-clear" title="Remove the query's conditions and show everything again." class="secondary" type="button">Clear query</button>
+      <span class="cond" id="mq-save-row">
+        <input id="mq-save-name" size="22" placeholder="Name to save it as" title="A name for this query, to open it again from Aspects: for example Critical systems.">
+        <label id="mq-share-label" hidden title="Administrators only: share this aspect with everyone who may read the model."><input id="mq-share" type="checkbox"> share with everyone</label>
+        <button id="mq-save" class="secondary" type="button" title="Save these conditions as an aspect. What is saved is the query, so its members are worked out afresh each time it is opened.">Save as aspect</button>
+      </span>
       <p class="meta">The type filters above apply too. Only fields you may see are offered.</p>
     </form>
     <nav id="map-trail" class="map-trail" aria-label="Centres visited" hidden></nav>

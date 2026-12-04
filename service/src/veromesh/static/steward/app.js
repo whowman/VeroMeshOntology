@@ -590,7 +590,8 @@ async function start() {
     $("#mtg-new").addEventListener("submit", createMeeting);
     $("#mtg-preread").addEventListener("click", preread);
     $("#mtg-record").addEventListener("click", recordMeeting);
-    openTab("inbox");
+    // A link to a saved aspect (#aspect=…) opens the Model map on it.
+    openTab(location.hash.startsWith("#aspect=") ? "map" : "inbox");
     if (state.steward) api("/api/v1/attestations?limit=500").then((r) => { $("#facts-count").textContent = r.length || ""; }).catch(() => {});
   } catch (e) {
     say(e.message, "error");

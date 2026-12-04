@@ -10,7 +10,7 @@
 const VMMap = (() => {
   const G = window.VMGraph;
   const m = { cy: null, palette: null, model: null, rules: null, view: "solar", focus: null, ready: false, types: null, fields: null };
-  const isPlanets = (v) => v.startsWith("solar") || v.startsWith("galaxy");
+  const isPlanets = (v) => v.startsWith("solar") || v.startsWith("galaxy") || v === "groups";
   const isSolar = (v) => v.startsWith("solar");
   const typeLabel = (t) => { const n = m.model && m.model.elements.nodes.find((x) => x.data.id === t); return n ? n.data.label : t; };
 
@@ -375,7 +375,7 @@ const VMMap = (() => {
     const types = {};
     for (const n of m.model.elements.nodes) types[n.data.id] = n.data.label;
     await VMGalaxy.show($("#map"), mode, m.palette, {
-      detail: galaxyDetail, note, openEntity, typeLabels: types, trail: showTrail, aspect: aspectDetail,
+      detail: galaxyDetail, note, openEntity, typeLabels: types, trail: showTrail, aspect: aspectDetail, group: groupDetail,
       depth: () => Number($("#map-steps").value || 1),
       mode: (v) => { $("#map-view").value = v; m.view = v; galaxyLegend(); },
       filtersCleared: () => setTypesUI(null),
@@ -564,6 +564,8 @@ const VMMap = (() => {
 
   // The side panel for an aspect at the centre: what it is, and its members to fly to.
   function aspectDetail(a, act) {
+    if (m.savedAspect && m.savedAspect.name === a.label) a.saved = m.savedAspect;
+    m.savedAspect = null;
     const box = $("#map-detail");
     const h = el("h3", null, a.label);
     h.style.textTransform = "none";
@@ -579,9 +581,137 @@ const VMMap = (() => {
       li.append(b);
       ul.append(li);
     }
-    const parts = [h, lead, tip, el("h3", null, "Members"), ul];
+    const parts = [h, lead, tip];
+    if (a.saved) {
+      const row = el("p");
+      const link = el("button", "secondary", "Copy link");
+      link.title = "A link that opens the Model map centred on this aspect, to put in a message or a document.";
+      link.addEventListener("click", () => {
+        const url = `${location.origin}/steward/#aspect=${encodeURIComponent(a.saved.id)}`;
+        (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject(new Error("no clipboard"))).then(() => say("Link copied.", "ok"), () => say(url, "ok"));
+      });
+      row.append(link);
+      if (a.saved.mayChange) {
+        const del = el("button", "secondary", "Remove this aspect");
+        del.style.marginLeft = "8px";
+        del.title = a.saved.shared ? "Remove this shared aspect for everyone (administrators only; on the decision log)." : "Remove this aspect of yours.";
+        del.addEventListener("click", async () => {
+          try { await api(`/api/v1/graph/aspects/${encodeURIComponent(a.saved.id)}`, { method: "DELETE" }); say(`Removed “${a.saved.name}”.`, "ok"); loadAspects(); }
+          catch (e) { say(e.message, "error"); }
+        });
+        row.append(del);
+      }
+      parts.push(row);
+    }
+    parts.push(el("h3", null, "Members"), ul);
     if (a.members.length > 300) parts.push(el("p", "meta", `…and ${num(a.members.length - 300)} more.`));
     box.replaceChildren(...parts);
+  }
+
+  // ---------------------------------------------------------------- group by
+
+  async function loadGroupings() {
+    if (m.groupings) return m.groupings;
+    m.groupings = await api("/api/v1/graph/groupings");
+    const tsel = $("#map-group-type");
+    tsel.replaceChildren(...Object.keys(m.groupings).map((t) => {
+      const o = new Option(typeLabel(t), t);
+      o.title = (m.fields && m.fields[t] && m.fields[t].help) || "";
+      return o;
+    }));
+    if (m.groupings.systems) tsel.value = "systems";
+    fillGroupFields();
+    return m.groupings;
+  }
+
+  function fillGroupFields() {
+    const t = $("#map-group-type").value;
+    const fsel = $("#map-group-field");
+    const was = fsel.value;
+    fsel.replaceChildren(...(m.groupings[t] || []).map((f) => {
+      const o = new Option(f.label, f.field);
+      o.title = f.help || "";
+      return o;
+    }));
+    const prefer = ["criticality", "status", "ownerRole", "businessOwner", "department"];
+    const opts = [...fsel.options].map((o) => o.value);
+    fsel.value = opts.includes(was) ? was : prefer.find((p) => opts.includes(p)) || opts[0] || "";
+  }
+
+  async function groupNow() {
+    await loadGroupings();
+    const t = $("#map-group-type").value, f = $("#map-group-field").value;
+    if (t && f) await VMGalaxy.groupBy(t, f);
+  }
+
+  // The side panel for a group: what it is, put it at the centre, its members to fly to.
+  function groupDetail(g, act) {
+    const box = $("#map-detail");
+    const h = el("h3", null, g.label);
+    h.style.textTransform = "none";
+    h.style.fontSize = "16px";
+    h.style.color = "var(--text)";
+    const fieldLabel = ((m.groupings[g.of] || []).find((f) => f.field === g.field) || { label: g.field }).label;
+    const lead = el("p", null, `${count(g.count, "entity", "entities")} (${typeLabel(g.of).toLowerCase()}) with ${fieldLabel.toLowerCase()} ${g.key === "(unassigned)" ? "not given" : `“${g.label}”`}.`);
+    const go = el("button", "primary", "Put at the centre");
+    go.title = "Make this group an aspect at the centre of the solar view, with what its members relate to in orbit (right-clicking the sun does the same).";
+    go.addEventListener("click", () => act.centerSet(g.indexes, `${typeLabel(g.of)} · ${fieldLabel}: ${g.label}`).catch((e) => say(e.message, "error")));
+    const ul = el("ul", "map-refs");
+    const v = VMGalaxy.header.version;
+    for (const i of g.indexes.slice(0, 300)) {
+      const li = el("li");
+      const b = el("button", "link", "…");
+      b.addEventListener("click", () => act.flyTo(i, true));
+      li.append(b);
+      ul.append(li);
+      api(`/api/v1/graph/galaxy/${encodeURIComponent(v)}/labels?start=${i}&count=1`).then((r) => { b.textContent = r.labels[0]; }).catch(() => { b.textContent = `#${i}`; });
+    }
+    const parts = [h, lead, go, el("h3", null, "Members"), ul];
+    if (g.indexes.length > 300) parts.push(el("p", "meta", `…and ${num(g.indexes.length - 300)} more.`));
+    box.replaceChildren(...parts);
+  }
+
+  // ---------------------------------------------------------------- saved aspects
+
+  async function loadAspects() {
+    try { m.aspects = await api("/api/v1/graph/aspects"); } catch (_) { m.aspects = []; }
+    const sel = $("#map-aspects");
+    const opts = [new Option("…", "")];
+    for (const a of m.aspects) {
+      const o = new Option(`${a.shared ? "Shared · " : ""}${a.name}${a.usable ? "" : " (not for you)"}`, a.id);
+      o.title = a.usable ? a.description || "" : a.refused;
+      o.disabled = !a.usable;
+      opts.push(o);
+    }
+    sel.replaceChildren(...opts);
+  }
+
+  async function openAspect(id) {
+    const h = await ensurePlanets();
+    if (!h) return;
+    const r = await api(`/api/v1/graph/galaxy/${encodeURIComponent(h.version)}/aspects/${encodeURIComponent(id)}`);
+    if (!r.total) { note(`Nothing matches “${r.aspect.name}” now.`); return; }
+    if (!isSolar(m.view)) { $("#map-view").value = "solar"; setView("solar", true); await showGalaxy("solar"); }
+    m.savedAspect = r.aspect;
+    await VMGalaxy.centerSet(r.indexes, r.aspect.name, { depth: r.aspect.depth });
+  }
+
+  async function saveAspect() {
+    const name = $("#mq-save-name").value.trim();
+    if (!name) { say("Give the aspect a name.", "error"); return; }
+    const query = {};
+    for (const [k, v] of queryParams().entries()) {
+      if (k === "where") (query.where = query.where || []).push(v);
+      else if (k === "minConfidence" || k === "maxConfidence") query[k] = Number(v);
+      else if (k === "findings") query[k] = v === "true";
+      else query[k] = v;
+    }
+    try {
+      const a = await api("/api/v1/graph/aspects", { method: "POST", body: { name, query, depth: Number($("#map-steps").value || 1), shared: $("#mq-share").checked } });
+      say(`Saved “${a.name}”${a.shared ? ", shared with everyone" : ""}. Open it from Aspects.`, "ok");
+      $("#mq-save-name").value = "";
+      await loadAspects();
+    } catch (e) { say(e.message, "error"); }
   }
 
   function clearQuery() {
@@ -655,11 +785,14 @@ const VMMap = (() => {
     m.view = v;
     $("#map-entity-pick").hidden = v !== "entity";
     $("#map-galaxy-pick").hidden = !isPlanets(v);
+    $("#map-group-pick").hidden = v !== "groups";
+    $("#map-aspects-label").hidden = !isPlanets(v);
     $("#map-query").hidden = $("#map-query").hidden || !isPlanets(v);
     $("#mq-near-label").hidden = !isSolar(v);
     if (quiet) return;
     if (v === "model") showModel().catch((e) => say(e.message, "error"));
     else if (v === "entity") { if (m.focus) openEntity(m.focus.type, m.focus.id).catch((e) => say(e.message, "error")); else { clear(); note("Choose a type and an entity, then Show."); } }
+    else if (v === "groups") showGalaxy("groups").then(groupNow).catch((e) => say(e.message, "error"));
     else showGalaxy(v === "galaxy3d" ? "3d" : isSolar(v) ? v : "2d").catch((e) => say(e.message, "error"));
   }
 
@@ -721,6 +854,16 @@ const VMMap = (() => {
     $("#map-query").addEventListener("submit", (e) => runQuery(e).catch((er) => say(er.message, "error")));
     $("#mq-clear").addEventListener("click", clearQuery);
     $("#mq-centre").addEventListener("click", () => centreQuery().catch((e) => say(e.message, "error")));
+    $("#mq-save").addEventListener("click", () => saveAspect());
+    $("#mq-share-label").hidden = !(typeof state !== "undefined" && state.admin);
+    $("#map-aspects").addEventListener("change", (e) => {
+      const id = e.target.value;
+      e.target.value = "";
+      if (id) openAspect(id).catch((er) => say(er.message, "error"));
+    });
+    $("#map-group-type").addEventListener("change", () => { fillGroupFields(); groupNow().catch((e) => say(e.message, "error")); });
+    $("#map-group-field").addEventListener("change", () => groupNow().catch((e) => say(e.message, "error")));
+    loadAspects();
     $("#map-steps").addEventListener("change", () => {
       if (VMGalaxy.centre >= 0) VMGalaxy.center(VMGalaxy.centre, { back: true, depth: Number($("#map-steps").value) }).catch((e) => say(e.message, "error"));
     });
@@ -747,6 +890,16 @@ const VMMap = (() => {
       try {
         if (!G) { say("The map's graph libraries did not load.", "error"); return; }
         if (!m.ready) await init();
+        // A link to a saved aspect (#aspect=critical-systems) opens the map centred on it, once.
+        const hash = location.hash.match(/^#aspect=(.+)$/);
+        if (hash && !m.linked) {
+          m.linked = true;
+          $("#map-view").value = "solar";
+          setView("solar", true);
+          await showGalaxy("solar");
+          await openAspect(decodeURIComponent(hash[1]));
+          return;
+        }
         setView($("#map-view").value);
       } catch (e) { say(e.message, "error"); }
     },

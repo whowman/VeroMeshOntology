@@ -25,9 +25,13 @@ const VMGalaxy = (() => {
     conf: null, posS: null, base: null, vis: null, center: -1, trail: [], types: null, query: null,
     shown: null, depth: 1, sun: null, orbits: null, R: null, down: null, near: null,
     aspect: null, parent: null, focusOf: null,
+    grouping: null, posG: null, gObjects: null,
   };
   // The solar view comes flat (solar) or as a sphere to fly around (solar3d); the galaxy flat (2d) or in 3D.
   const solar = () => s.mode === "solar" || s.mode === "solar3d";
+  // Group by: one small solar system per value of a field (systems by criticality, KPIs by owner
+  // role, anything by department), each holding only its own entities.
+  const grouped = () => s.mode === "groups";
   const deep = () => s.mode === "3d" || s.mode === "solar3d";
   const DIM = 0.16; // how much of a planet shows when it is not connected to what is selected
 
@@ -318,6 +322,7 @@ const VMGalaxy = (() => {
   }
 
   function sizeK() {
+    if (grouped()) return s.grouping ? s.grouping.k : 1;
     if (!solar() || !s.R) return 1;
     const shown = s.shown ? s.shown.length : s.n;
     return Math.min(4, Math.max(1, Math.sqrt((Math.PI * s.R.R1 * s.R.R1) / Math.max(shown, 1)) / 4));
@@ -432,6 +437,7 @@ const VMGalaxy = (() => {
 
     const g = new T.BufferGeometry();
     if (solar()) solarLayout();
+    if (grouped()) groupLayout();
     g.setAttribute("position", new T.BufferAttribute(positions(), 3));
     g.setAttribute("aVis", new T.BufferAttribute(s.vis, 1));
     g.setAttribute("aSize", new T.BufferAttribute(s.size, 1));
@@ -457,6 +463,7 @@ const VMGalaxy = (() => {
     s.scene.add(s.points);
 
     drawSolar();
+    drawGroups();
     const extent = galaxyExtent();
     if (deep()) {
       s.camera = new T.PerspectiveCamera(50, w / h, extent / 5000, extent * 20);
@@ -481,7 +488,12 @@ const VMGalaxy = (() => {
     s.controls.update();
 
     const el_ = s.renderer.domElement;
-    el_.addEventListener("click", (ev) => { const i = pick(ev); if (i >= 0) select(i); else unselect(); });
+    el_.addEventListener("click", (ev) => {
+      const gk = groupAt(ev);
+      if (gk >= 0) { unselect(); if (s.hooks.group) s.hooks.group(groupInfo(gk), { flyTo, select, center, centerSet }); return; }
+      const i = pick(ev);
+      if (i >= 0) select(i); else unselect();
+    });
     // Right-click (not a right-drag, which moves the 3D view) makes a planet the centre.
     el_.addEventListener("pointerdown", (ev) => { if (ev.button === 2) s.down = [ev.clientX, ev.clientY]; });
     el_.addEventListener("pointerup", (ev) => {
@@ -489,6 +501,8 @@ const VMGalaxy = (() => {
       const moved = Math.hypot(ev.clientX - s.down[0], ev.clientY - s.down[1]);
       s.down = null;
       if (moved > 5) return;
+      const gk = groupAt(ev);
+      if (gk >= 0) { const gr = s.grouping.groups[gk]; centerSet(gr.indexes, groupName(gr)).catch((e) => say(e.message, "error")); return; }
       const i = pick(ev);
       if (i >= 0) center(i).catch((e) => say(e.message, "error"));
     });
@@ -519,9 +533,10 @@ const VMGalaxy = (() => {
     return new T.Points(g, new T.PointsMaterial({ color: hex(s.palette.edge), size: 1.2, sizeAttenuation: false }));
   }
 
-  function positions() { return s.mode === "3d" ? s.pos3 : solar() ? s.posS : s.pos2; }
+  function positions() { return s.mode === "3d" ? s.pos3 : solar() ? s.posS : grouped() ? s.posG : s.pos2; }
 
   function galaxyExtent() {
+    if (grouped()) return s.grouping && s.grouping.extent ? s.grouping.extent : 50;
     if (solar()) {
       let reach = s.R.edges[1];
       for (const sec of s.sectors || []) reach = Math.max(reach, sec.reach || 0);
@@ -599,6 +614,16 @@ const VMGalaxy = (() => {
   }
 
   async function hover(ev) {
+    const gk = groupAt(ev);
+    if (gk >= 0) {
+      const gr = s.grouping.groups[gk];
+      const rect = s.renderer.domElement.getBoundingClientRect();
+      s.tip.textContent = `${groupName(gr)} · ${num(gr.count)}: click for its members, right-click to put it at the centre`;
+      s.tip.style.left = `${ev.clientX - rect.left + 14}px`;
+      s.tip.style.top = `${ev.clientY - rect.top + 10}px`;
+      s.tip.hidden = false;
+      return;
+    }
     const i = pick(ev);
     if (i < 0) { s.tip.hidden = true; return; }
     const name = want(i);
@@ -619,6 +644,7 @@ const VMGalaxy = (() => {
   function labels() {
     if (!s.overlay || !s.header) return;
     if (solar()) { solarLabels(); return; }
+    if (grouped()) { groupLabels(); return; }
     const P = projector();
     const W = s.renderer.domElement.clientWidth, H = s.renderer.domElement.clientHeight;
     const shown = [];
@@ -753,6 +779,178 @@ const VMGalaxy = (() => {
     s.overlay.replaceChildren(...kids);
   }
 
+  // ---------------------------------------------------------------- group by
+
+  function groupName(gr) { return gr.label; }
+
+  function groupInfo(k) {
+    const gr = s.grouping.groups[k];
+    return { label: groupName(gr), count: gr.count, indexes: gr.indexes, key: gr.key, type: gr.type, field: s.grouping.field, of: s.grouping.type };
+  }
+
+  // Each group a small solar system, packed in rows largest first; within one, planets nearer
+  // the sun the more confident they are, spread round it.
+  function groupLayout() {
+    const G = s.grouping;
+    s.posG = s.posG && s.posG.length === 3 * s.n ? s.posG : new Float32Array(3 * s.n);
+    if (!G) return;
+    const radius = G.groups.map((gr) => Math.max(10, Math.sqrt((14 * gr.count) / Math.PI) * 1.15));
+    const gap = 0.45;
+    const area = radius.reduce((a, r) => a + (2 * r * (1 + gap)) ** 2, 0);
+    const rowWidth = Math.max(2 * radius[0] * (1 + gap), Math.sqrt(area) * 1.15);
+    const centres = [];
+    let x = 0, y = 0, rowH = 0, maxX = 0;
+    radius.forEach((r) => {
+      const d = 2 * r * (1 + gap);
+      if (x > 0 && x + d > rowWidth) { y -= rowH; x = 0; rowH = 0; }
+      centres.push([x + d / 2, y - d / 2]);
+      x += d;
+      rowH = Math.max(rowH, d);
+      maxX = Math.max(maxX, x);
+    });
+    const minY = y - rowH;
+    const ox = maxX / 2, oy = minY / 2;
+    for (const c of centres) { c[0] -= ox; c[1] -= oy; }
+    G.centres = centres;
+    G.radius = radius;
+    G.extent = Math.max(maxX, -minY) / 2 * 1.08;
+    G.k = 1.2;
+    const pos = s.posG;
+    G.groups.forEach((gr, k) => {
+      const [cx, cy] = centres[k], R = radius[k], rIn = 0.32 * R;
+      for (const i of gr.indexes) {
+        const u = Math.min(0.98, Math.max(0.02, 0.5 * (1 - s.conf[i]) + 0.5 * mix(i)));
+        const r = Math.sqrt(rIn * rIn + (R * R - rIn * rIn) * u);
+        const a = 2 * Math.PI * s.seed[i];
+        pos[3 * i] = cx + r * Math.cos(a);
+        pos[3 * i + 1] = cy + r * Math.sin(a);
+        pos[3 * i + 2] = 0;
+      }
+    });
+  }
+
+  // The suns of the groups, and lines between groups that refer to each other (fainter for few).
+  function drawGroups() {
+    if (s.gObjects && s.scene) s.scene.remove(s.gObjects);
+    s.gObjects = null;
+    if (!grouped() || !s.grouping || !s.grouping.centres) return;
+    const G = s.grouping;
+    const group = new T.Group();
+    const most = Math.max(1, ...G.links.map((l) => l.references));
+    const buckets = [[], [], []];
+    for (const l of G.links) {
+      const a = G.centres[l.a], b = G.centres[l.b];
+      if (!a || !b) continue;
+      const w = Math.log1p(l.references) / Math.log1p(most);
+      buckets[w > 0.66 ? 2 : w > 0.33 ? 1 : 0].push(a[0], a[1], -1, b[0], b[1], -1);
+    }
+    buckets.forEach((segs, j) => {
+      if (!segs.length) return;
+      const geo = new T.BufferGeometry();
+      geo.setAttribute("position", new T.BufferAttribute(new Float32Array(segs), 3));
+      group.add(new T.LineSegments(geo, new T.LineBasicMaterial({ color: hex(s.palette.edge), transparent: true, opacity: [0.18, 0.35, 0.6][j] })));
+    });
+    G.groups.forEach((gr, k) => {
+      const colour = gr.key === "(unassigned)" ? (s.palette.muted || "#555A6A") : gr.type ? (s.palette.types[gr.type] || s.palette.sun || "#E8A84A") : (s.palette.sun || "#E8A84A");
+      const sun = new T.Sprite(new T.SpriteMaterial({ map: sunTexture(colour), transparent: true, depthWrite: false }));
+      const R = G.radius[k];
+      sun.scale.set(R * 0.55, R * 0.55, 1);
+      sun.position.set(G.centres[k][0], G.centres[k][1], -0.5);
+      group.add(sun);
+    });
+    s.gObjects = group;
+    s.scene.add(group);
+  }
+
+  // The group whose sun is under the pointer, or -1.
+  function groupAt(ev) {
+    if (!grouped() || !s.grouping || !s.grouping.centres || !s.renderer) return -1;
+    const rect = s.renderer.domElement.getBoundingClientRect();
+    const mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+    const P = projector();
+    let best = -1, bestD = Infinity;
+    s.grouping.centres.forEach((c, k) => {
+      const q = P(c[0], c[1], 0, s.grouping.radius[k] * 0.16);
+      if (!q) return;
+      const d = Math.hypot(q[0] - mx, q[1] - my);
+      if (d <= Math.max(q[2], 10) && d < bestD) { bestD = d; best = k; }
+    });
+    return best;
+  }
+
+  function groupLabels() {
+    const P = projector();
+    const W = s.renderer.domElement.clientWidth, H = s.renderer.domElement.clientHeight;
+    const kids = [];
+    const taken = [];
+    const free = (x0, y0, x1, y1) => {
+      for (const b of taken) if (x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]) return false;
+      taken.push([x0, y0, x1, y1]);
+      return true;
+    };
+    const G = s.grouping;
+    if (!G || !G.centres) { s.overlay.replaceChildren(); return; }
+    const order = G.groups.map((gr, k) => k);
+    for (const k of order) {
+      const q = P(G.centres[k][0], G.centres[k][1], 0, G.radius[k]);
+      if (!q || q[0] < -q[2] || q[0] > W + q[2] || q[1] < -q[2] || q[1] > H + q[2]) continue;
+      const t = `${groupName(G.groups[k])} · ${num(G.groups[k].count)}`;
+      const w = t.length * 7.4;
+      const y = q[1] + q[2] + 16;
+      if (!free(q[0] - w / 2, y - 18, q[0] + w / 2, y)) continue;
+      const d = el("div", "sys", t);
+      d.style.transform = `translate(${Math.round(q[0])}px, ${Math.round(y)}px) translate(-50%, -100%)`;
+      kids.push(d);
+    }
+    const pos = s.posG;
+    const big = [];
+    for (const gr of G.groups) for (const i of gr.indexes) {
+      if (s.vis[i] < 0.5) continue;
+      const p = P(pos[3 * i], pos[3 * i + 1], 0, s.size[i] * G.k);
+      if (!p || p[2] < 5 || p[0] < 0 || p[0] > W || p[1] < 0 || p[1] > H) continue;
+      big.push([p[2], i, p[0], p[1] + p[2] + 2]);
+      if (big.length > 3000) break;
+    }
+    big.sort((a, b) => b[0] - a[0]);
+    let placed = 0;
+    for (const [, i, x, y] of big.slice(0, 500)) {
+      if (placed >= 150) break;
+      const text = want(i);
+      if (text == null) continue;
+      const w = text.length * 6.2;
+      if (!free(x - w / 2, y, x + w / 2, y + 14)) continue;
+      const d = el("div", "planet", text);
+      d.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, 0)`;
+      kids.push(d);
+      placed++;
+    }
+    s.overlay.replaceChildren(...kids);
+  }
+
+  // Group the entities of a type by one of its fields (the group view).
+  async function groupBy(type, field) {
+    const v = s.header.version;
+    const r = await api(`/api/v1/graph/galaxy/${encodeURIComponent(v)}/groups?type=${encodeURIComponent(type)}&field=${encodeURIComponent(field)}`);
+    if (s.header.version !== v) return;
+    s.grouping = { type, field, groups: r.groups, links: r.links };
+    if (!grouped()) return;
+    groupLayout();
+    applyVisibility();
+    if (s.points) {
+      s.points.geometry.getAttribute("position").needsUpdate = true;
+      s.points.material.uniforms.uK.value = sizeK();
+      drawGroups();
+      fit();
+    }
+    const unassigned = r.groups.find((gr) => gr.key === "(unassigned)");
+    const lower = (w) => (/[A-Z]{2}/.test(w) ? w : w.toLowerCase());
+    s.hooks.note(
+      `${count(r.groups.length, "group", "groups")} of ${num(r.groups.reduce((a, gr) => a + gr.count, 0))} ${lower(typeLabel(type))}` +
+        (unassigned ? `; ${num(unassigned.count)} unassigned (no value yet: a gap worth closing)` : "") +
+        ". Lines join groups that refer to each other. Click a sun for its members; right-click it to put the group at the centre with what it relates to.",
+    );
+  }
+
   // ---------------------------------------------------------------- what is shown
 
   // base: shown (1) or hidden (0) by the centre, the type filters and the query; vis: base, with
@@ -774,6 +972,12 @@ const VMGalaxy = (() => {
       if (v && inQuery && !inQuery[i] && i !== s.center) v = 0;
       base[i] = v;
       if (v && (near || types || inQuery)) shown.push(i);
+    }
+    if (grouped()) {
+      // Only the grouped entities (and, with a query, only those that match it).
+      const member = new Uint8Array(n);
+      if (s.grouping) for (const gr of s.grouping.groups) for (const i of gr.indexes) member[i] = 1;
+      for (let i = 0; i < n; i++) base[i] = member[i] && (!inQuery || inQuery[i]) ? 1 : 0;
     }
     if (solar() && s.center >= 0) base[s.center] = 0; // it is the sun
     if (solar() && s.aspect && s.aspect.folded) for (const i of s.aspect.members) base[i] = 0;
@@ -1015,8 +1219,8 @@ const VMGalaxy = (() => {
   }
 
   function drawSolarOff() {
-    for (const o of [s.sun, s.orbits]) if (o && s.scene) s.scene.remove(o);
-    s.sun = s.orbits = null;
+    for (const o of [s.sun, s.orbits, s.gObjects]) if (o && s.scene) s.scene.remove(o);
+    s.sun = s.orbits = s.gObjects = null;
   }
 
   function watch() {
@@ -1049,7 +1253,9 @@ const VMGalaxy = (() => {
     if (!s.n) { host.replaceChildren(); hooks.note("The model is empty."); return s.header; }
     build();
     const t2 = performance.now();
-    const what = mode === "solar" || mode === "solar3d"
+    const what = mode === "groups"
+      ? "Choose what to group, and by which field."
+      : mode === "solar" || mode === "solar3d"
       ? `${num(s.n)} entities in orbit round the organization: the closer, the more confident.`
       : `${num(s.n)} entities in ${num(s.header.systems.length)} solar systems.`;
     hooks.note(
@@ -1063,7 +1269,7 @@ const VMGalaxy = (() => {
   }
 
   return {
-    show, stop, find, flyTo, select, center, centerSet, back, reset, setTypes, setQuery, hasFilters,
+    show, stop, find, flyTo, select, center, centerSet, back, reset, setTypes, setQuery, hasFilters, groupBy,
     available: () => !!T,
     get header() { return s.header; },
     get centre() { return s.center; },
