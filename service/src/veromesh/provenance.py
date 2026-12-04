@@ -934,7 +934,16 @@ ACCOUNTABILITY: dict[str, tuple[str, ...]] = {
     ),
     "co-approvals": ("approverRole", "approverRelation", "step", "aboveAmount"),
     "agents": ("actsFor",),
+    # Schema changes (issue #145): a data contract's new version or status, and a field's type,
+    # whether it is required, its data element or its classification, wait for the data
+    # product owner's attestation (proposals.py asks them); an agent or a pipeline proposes,
+    # it never applies. A steward's binding is attested as it is made.
+    "data-contracts": ("dataProduct", "version", "status"),
+    "contract-fields": ("logicalType", "required", "dataElement", "classification"),
 }
+#: Types whose held changes never take effect early: in a schema, removing a type, a binding
+#: or a promise can break consumers as surely as adding one, so nothing counts as narrowing.
+SCHEMA_TYPES = frozenset({"data-contracts", "contract-fields"})
 
 
 def proposals_on() -> bool:
@@ -983,7 +992,7 @@ def hold(type_: str, old: Claim | None, values: dict, atts: list[Attestation], c
         new = values.get(f)
         if _same_value(new, in_force):
             continue
-        meanwhile = _meanwhile(type_, f, new, in_force)
+        meanwhile = in_force if type_ in SCHEMA_TYPES else _meanwhile(type_, f, new, in_force)
         if meanwhile is not _ACCEPT:
             out[f] = None if empty(meanwhile) else meanwhile
     return out or None

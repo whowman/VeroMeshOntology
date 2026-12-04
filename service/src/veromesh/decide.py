@@ -932,13 +932,25 @@ def impact_of(store: RDFStore, base: str, action: str) -> dict:
 
 
 def data_change_impact(
-    store: RDFStore, base: str, product: str | None = None, *, urn: str | None = None
+    store: RDFStore,
+    base: str,
+    product: str | None = None,
+    *,
+    urn: str | None = None,
+    elements: list[str] | None = None,
 ) -> dict:
     """A data product is about to change (a column renamed, a definition changed, a pipeline
     moved): everything downstream of it, and whom to tell (design checkpoint gap 3, the
     Delivery Plan's Gate 3). Follows *feeds* to every downstream data product, then the KPIs
     computed from them, the objectives those KPIs measure, the capabilities and agents that
-    consume them, and routes the change to each owner role with the reasons."""
+    consume them, and routes the change to each owner role with the reasons.
+
+    Each effect is marked ``certain`` or ``likely`` (issue #144), with the reasons it is only
+    likely: every link on its path is attested (by the owner who states it), and, when the
+    change is to given business data ``elements`` (or contract fields, by their elements), a
+    downstream data product is known to hold one of them. KPIs, capabilities and agents depend
+    on whole data products, so with elements given they are likely unless nothing narrower
+    could be known."""
     m = Model(store, base)
     if urn and not product:
         hits = m.by("data-products", "catalogUrn", urn)
@@ -948,13 +960,27 @@ def data_change_impact(
     start = m.get("data-products", product or "")
     if start is None:
         raise prov_not_found(f"No data product '{product}' in the model.")
+    sure = _Certainty(store, elements)
     affected, order, todo = {start["id"]}, [start["id"]], [start["id"]]
+    why: dict[tuple[str, str], list[str]] = {("data-products", start["id"]): []}
     while todo:
-        for nxt in _ids((m.get("data-products", todo.pop(0)) or {}).get("feedsDataProducts")):
+        cur = todo.pop(0)
+        for nxt in _ids((m.get("data-products", cur) or {}).get("feedsDataProducts")):
             if nxt not in affected and m.get("data-products", nxt):
                 affected.add(nxt)
                 order.append(nxt)
                 todo.append(nxt)
+                why[("data-products", nxt)] = (
+                    why[("data-products", cur)]
+                    + sure.link(
+                        "data-products",
+                        cur,
+                        "feedsDataProducts",
+                        m.name("data-products", cur),
+                        m.name("data-products", nxt),
+                    )
+                    + sure.holds(nxt, m.name("data-products", nxt))
+                )
     route: list[dict] = []
 
     def tell(role: str | None, why: str) -> None:
@@ -974,17 +1000,57 @@ def data_change_impact(
             )
     kpis = sorted({k["id"] for dp in order for k in m.by("kpis", "computedFromDataProducts", dp)})
     for k in kpis:
+        why[("kpis", k)] = min(
+            (
+                why[("data-products", dp)]
+                + sure.link(
+                    "kpis", k, "computedFromDataProducts", m.name("kpis", k), m.name("data-products", dp)
+                )
+                + sure.whole(m.name("kpis", k))
+                for dp in order
+                if dp in _ids((m.get("kpis", k) or {}).get("computedFromDataProducts"))
+            ),
+            key=len,
+        )
+    for k in kpis:
         tell(
             (m.get("kpis", k) or {}).get("ownerRole"),
             f"owns {m.name('kpis', k)}, computed from data that changes",
         )
     objectives = sorted({o["id"] for k in kpis for o in m.by("objectives", "measuredByKpis", k)})
     for o in objectives:
+        why[("objectives", o)] = min(
+            (
+                why[("kpis", k)]
+                + sure.link("objectives", o, "measuredByKpis", m.name("objectives", o), m.name("kpis", k))
+                for k in kpis
+                if k in _ids((m.get("objectives", o) or {}).get("measuredByKpis"))
+            ),
+            key=len,
+        )
+    for o in objectives:
         tell(
             (m.get("objectives", o) or {}).get("ownerRole"),
             f"owns {m.name('objectives', o)}, measured by a KPI that changes",
         )
     caps = sorted({c["id"] for dp in order for c in m.by("capabilities", "consumesDataProducts", dp)})
+    for c in caps:
+        why[("capabilities", c)] = min(
+            (
+                why[("data-products", dp)]
+                + sure.link(
+                    "capabilities",
+                    c,
+                    "consumesDataProducts",
+                    m.name("capabilities", c),
+                    m.name("data-products", dp),
+                )
+                + sure.whole(m.name("capabilities", c))
+                for dp in order
+                if dp in _ids((m.get("capabilities", c) or {}).get("consumesDataProducts"))
+            ),
+            key=len,
+        )
     for c in caps:
         tell(
             (m.get("capabilities", c) or {}).get("ownerRole"),
@@ -993,15 +1059,33 @@ def data_change_impact(
     agents = []
     for a in sorted({a["id"] for dp in order for a in m.by("agents", "consumesDataProducts", dp)}):
         ag = m.get("agents", a) or {}
-        agents.append({"id": a, "name": m.name("agents", a), "actsFor": ag.get("actsFor")})
+        why[("agents", a)] = min(
+            (
+                why[("data-products", dp)]
+                + sure.link(
+                    "agents", a, "consumesDataProducts", m.name("agents", a), m.name("data-products", dp)
+                )
+                + sure.whole(m.name("agents", a))
+                for dp in order
+                if dp in _ids(ag.get("consumesDataProducts"))
+            ),
+            key=len,
+        )
+        agents.append(
+            {"id": a, "name": m.name("agents", a), "actsFor": ag.get("actsFor"), **_mark(why[("agents", a)])}
+        )
         for r in _ids((m.get("people", ag.get("actsFor") or "") or {}).get("rolesFilled"))[:1]:
             tell(r, f"{m.name('agents', a)} acts for them and consumes data that changes")
 
     def named(type_, ids):
-        return [{"id": i, "name": m.name(type_, i)} for i in ids]
+        return [{"id": i, "name": m.name(type_, i), **_mark(why.get((type_, i), []))} for i in ids]
 
+    effects = [w for k, w in why.items() if k != ("data-products", start["id"])]
     return {
         "dataProduct": {"id": start["id"], "name": pname},
+        "elements": elements or [],
+        "certain": sum(1 for w in effects if not w),
+        "likely": sum(1 for w in effects if w),
         "downstream": named("data-products", order[1:]),
         "kpis": named("kpis", kpis),
         "objectives": named("objectives", objectives),
@@ -1009,6 +1093,55 @@ def data_change_impact(
         "agents": agents,
         "notify": sorted(_merge(route), key=lambda e: e["role"]),
     }
+
+
+def _mark(reasons: list[str]) -> dict:
+    out = {"certainty": "likely" if reasons else "certain"}
+    if reasons:
+        out["because"] = list(dict.fromkeys(reasons))
+    return out
+
+
+class _Certainty:
+    """Why an effect of a data change is only likely (issue #144): a link on its path no
+    owner has attested yet, or, for a change to given data elements, a dependent not known to
+    hold them."""
+
+    def __init__(self, store: RDFStore, elements: list[str] | None) -> None:
+        from . import provenance as P
+
+        self.P = P
+        self.resolved, _ = P._current(store)
+        self.atts: dict[tuple[str, str], list] = {}
+        for a in P.read_attestations(store):
+            self.atts.setdefault((a.type, a.id), []).append(a)
+        self.elements = set(elements or [])
+
+    def link(self, type_: str, rid: str, field: str, a: str, b: str) -> list[str]:
+        r = self.resolved.get((type_, rid))
+        claim = (r.winners or {}).get(field) if r else None
+        if claim is None:
+            return [f"the link from {a} to {b} is not stated by a source"]
+        status, _ = self.P.field_status(self.atts.get((type_, rid), []), claim, field)
+        if status == "attested":
+            return []
+        return [f"the link between {a} and {b} ({claim.source}) is {status}, not attested"]
+
+    def holds(self, product: str, name: str) -> list[str]:
+        if not self.elements:
+            return []
+        r = self.resolved.get(("data-products", product))
+        held = set((r.values.get("containsDataElements") or []) if r else [])
+        if held & self.elements:
+            return []
+        return [f"{name} is not recorded as holding {', '.join(sorted(self.elements))}"]
+
+    def whole(self, name: str) -> list[str]:
+        if not self.elements:
+            return []
+        return [
+            f"{name} depends on the whole data product; whether it uses {', '.join(sorted(self.elements))} is not recorded"
+        ]
 
 
 def owners_of(store: RDFStore, base: str, type_: str, rid: str) -> dict:

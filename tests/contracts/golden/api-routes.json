@@ -462,6 +462,8 @@
   },
   "GET /api/v1/impact/data-products": {
     "params": [
+      "contractFields? (query)",
+      "elements? (query)",
       "urn (query)"
     ],
     "status": [
@@ -471,6 +473,8 @@
   },
   "GET /api/v1/impact/data-products/{rid}": {
     "params": [
+      "contractFields? (query)",
+      "elements? (query)",
       "rid (path)"
     ],
     "status": [
