@@ -54,6 +54,7 @@ For encryption in transit (`deploy/mesh/`), from their own charts at the version
 | lxml (for python-docx) | BSD-3-Clause |
 | PyYAML (reading ODCS data contracts) | MIT |
 | et_xmlfile (for openpyxl) | MIT |
+| opentelemetry-api (for FastAPI's telemetry; pinned below 1.46) | Apache-2.0 |
 
 ## Browser libraries (steward screen's Model map)
 

@@ -133,6 +133,9 @@ class Settings(BaseSettings):
     lineage_debounce_s: float = 120.0  # the settle time until an administrator sets one
     # The Teams channel (teams.py): the VeroMesh bot's Entra application ID and client
     # secret, and the customer's tenant. Unset: no Teams channel.
+    # The key for the AI model endpoint (aimodels.py; Administration > AI model), from the
+    # install's secrets (api.ai.existingSecret). Unset: the endpoint is called without one.
+    ai_api_key: str | None = None
     teams_app_id: str | None = None
     teams_app_password: str | None = None
     teams_tenant_id: str | None = None

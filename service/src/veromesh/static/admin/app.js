@@ -915,6 +915,104 @@ function wireDocuments() {
   });
 }
 
+// ------------------------------------------------------------------ the AI model
+
+const AI_STATUS = {
+  reference: ["VeroMesh reference", "ok", "What VeroMesh is built and tested on, and would deploy."],
+  allowed: ["Allowed", "ok", "Known, of acceptable origin; its licence fits, or it is a service you contract for."],
+  review: ["Read its licence", "warn", "Of acceptable origin, under terms of its own: read them before use."],
+  caution: ["Developer based in China", "warn", "Allowed after a warning; VeroMesh does not build on it or deploy it."],
+  unknown: ["Origin unknown", "warn", "Its origin cannot be told from its name: check its model card."],
+};
+
+function aiBadge(c) {
+  const [label, kind, help] = AI_STATUS[c.status] || [c.status, "", ""];
+  const b = el("span", `value ${kind}`, label);
+  b.title = help;
+  return b;
+}
+
+function aiRow(c, extra) {
+  const tr = el("tr");
+  const who = c.developer ? `${c.developer} (${c.country})` : "…";
+  for (const v of [c.model, c.family || "…", who, c.licence || "…"]) tr.append(el("td", null, v));
+  const td = el("td");
+  td.append(aiBadge(c));
+  if (c.warning) td.title = c.warning;
+  tr.append(td);
+  if (extra !== undefined) tr.append(el("td", "meta", extra));
+  return tr;
+}
+
+function aiTable(rows, extraHead) {
+  const t = el("table", "importance-table");
+  const head = el("tr");
+  for (const h of ["Model", "Family", "Developer", "Licence", "VeroMesh regards it as"].concat(extraHead ? [extraHead] : [])) head.append(el("th", null, h));
+  t.append(head, ...rows);
+  return t;
+}
+
+function aiShow(v) {
+  $("#ai-endpoint").value = v.endpoint || "";
+  $("#ai-model").value = v.model || "";
+  $("#ai-enabled").checked = !!v.enabled;
+  const box = $("#ai-current");
+  const parts = [];
+  if (v.classification) {
+    const c = v.classification;
+    const p = el("p");
+    p.append(el("b", null, `${c.model}: `), aiBadge(c), document.createTextNode(c.developer ? `  ${c.family}, from ${c.developer} (${c.country}); ${c.licence}.` : ""));
+    parts.push(p);
+    if (c.warning) parts.push(el("p", "meta", c.warning));
+    if (v.confirmedBy) parts.push(el("p", "meta", `Chosen after the warning by ${v.confirmedBy} on ${(v.confirmedAt || "").slice(0, 10)}.`));
+  }
+  parts.push(el("p", "meta", `${v.enabled ? "On" : "Off"}. ${v.keySet ? "A key is set in the install's secrets." : "No key is set: the endpoint is called without one (api.ai.existingSecret in the Helm chart sets one)."}`));
+  box.replaceChildren(...parts);
+  $("#ai-reference").replaceChildren(aiTable(v.reference.map((r) => aiRow(r, r.use)), "Use"));
+}
+
+async function showAi() {
+  try { aiShow(await api("/api/v1/ai/model")); } catch (e) { say(e.message, "error"); }
+}
+
+async function aiSave(confirm) {
+  const body = { endpoint: $("#ai-endpoint").value.trim(), model: $("#ai-model").value.trim(), enabled: $("#ai-enabled").checked };
+  if (confirm) body.confirm = true;
+  try {
+    aiShow(await api("/api/v1/ai/model", { method: "PUT", body }));
+    $("#ai-confirm").hidden = true;
+    say("Saved. On the decision log.", "ok");
+  } catch (e) {
+    if (e.status === 409 && e.detail && e.detail.needsConfirm) {
+      $("#ai-confirm-text").textContent = e.detail.warning;
+      $("#ai-confirm").hidden = false;
+      return;
+    }
+    say(e.message, "error");
+  }
+}
+
+function wireAi() {
+  $("#ai-form").addEventListener("submit", (ev) => { ev.preventDefault(); aiSave(false); });
+  $("#ai-confirm-yes").addEventListener("click", () => aiSave(true));
+  $("#ai-confirm-no").addEventListener("click", () => { $("#ai-confirm").hidden = true; $("#ai-model").focus(); });
+  $("#ai-check").addEventListener("click", async () => {
+    try {
+      const r = await api("/api/v1/ai/model/check", { method: "POST" });
+      const parts = [];
+      if (!r.reachable) parts.push(el("p", "value bad", `Could not reach ${r.endpoint}: ${r.error}`));
+      else {
+        const a = r.answer;
+        parts.push(el("p", a ? (a.ok ? "value ok" : "value bad") : "meta", a ? (a.ok ? `The model answered: “${a.reply}”${a.reportedModel ? ` (as ${a.reportedModel})` : ""}.` : `The model did not answer: ${a.error}`) : "Set a model to have it answer a question."));
+        if (a && a.reportedClassification) parts.push(el("p", "meta", `The endpoint says the answer came from ${a.reportedModel}: ${a.reportedClassification.warning || (AI_STATUS[a.reportedClassification.status] || [""])[0]}.`));
+        parts.push(el("h2", "section", `What ${r.endpoint} offers (${r.models.length})`), aiTable(r.models.map((c) => aiRow(c))));
+        $("#ai-models").replaceChildren(...r.models.map((c) => new Option(c.model)));
+      }
+      $("#ai-checked").replaceChildren(...parts);
+    } catch (e) { say(e.message, "error"); }
+  });
+}
+
 // ------------------------------------------------------------------ data contracts (ODCS)
 
 const odcs = { changeset: null };
@@ -1059,7 +1157,7 @@ function wirePalette() {
 
 // ------------------------------------------------------------------ tabs and start
 
-const SHOW = { licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, lineage: showLineage, governance: showGovernance, import: () => {}, mapcolours: () => { showPalette(); showImportance(); showConfidence(); } };
+const SHOW = { ai: showAi, licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, lineage: showLineage, governance: showGovernance, import: () => {}, mapcolours: () => { showPalette(); showImportance(); showConfidence(); } };
 
 function openTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
@@ -1097,6 +1195,7 @@ async function start() {
     wireConfidence();
     wireImport();
     wireDocuments();
+    wireAi();
     wireContracts();
     licenceBanner();
     openTab(SHOW[location.hash.slice(1)] ? location.hash.slice(1) : "licence");

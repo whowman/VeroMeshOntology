@@ -236,6 +236,13 @@ spec:
                   name: {{ include "veromesh.tokenSecret" . }}
                   key: {{ include "veromesh.tokenSecretKey" . }}
             {{- end }}
+            {{- with .Values.api.ai.existingSecret }}
+            - name: VEROMESH_AI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: {{ $.Values.api.ai.existingSecretKey | quote }}
+            {{- end }}
             {{- range $k, $v := .Values.api.env }}
             - name: {{ $k }}
               value: {{ $v | quote }}

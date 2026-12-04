@@ -88,7 +88,10 @@ async function api(path, opts = {}) {
   const data = await r.json().catch(() => null);
   if (!r.ok) {
     const d = data && data.detail;
-    throw new Error(typeof d === "string" ? d : `${r.status} ${r.statusText}`);
+    const e = new Error(typeof d === "string" ? d : (d && d.warning) || `${r.status} ${r.statusText}`);
+    e.status = r.status;
+    e.detail = d;
+    throw e;
   }
   return data;
 }

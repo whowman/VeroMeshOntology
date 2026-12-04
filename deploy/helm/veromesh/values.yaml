@@ -106,6 +106,12 @@ api:
   gateway:
     existingSecret: ""
 
+  # The key for the AI model endpoint set on Administration > AI model (an OpenAI-compatible
+  # gateway or inference server: see docs/ai.md). Unset: the endpoint is called without one.
+  ai:
+    existingSecret: ""
+    existingSecretKey: apiKey
+
   # The usage report: every install makes one a month, signed with its own key and
   # kept beside the decision log; with a mail adapter set up (on the steward screen's
   # Usage page in Administration) it is also sent to VeroMesh. See service/README.md, "Usage report".

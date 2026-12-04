@@ -50,6 +50,12 @@
       "422"
     ]
   },
+  "GET /api/v1/ai/model": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
   "GET /api/v1/attestations": {
     "params": [
       "limit? (query)",
@@ -688,6 +694,12 @@
       "200"
     ]
   },
+  "POST /api/v1/ai/model/check": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
   "POST /api/v1/catalog/columns": {
     "body": {
       "application/json": {
@@ -1305,6 +1317,16 @@
       "application/json": {
         "query": "string"
       }
+    },
+    "params": [],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "PUT /api/v1/ai/model": {
+    "body": {
+      "application/json": "object"
     },
     "params": [],
     "status": [
