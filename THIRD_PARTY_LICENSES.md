@@ -53,6 +53,7 @@ For encryption in transit (`deploy/mesh/`), from their own charts at the version
 | python-docx (reading Word documents for candidate facts) | MIT |
 | lxml (for python-docx) | BSD-3-Clause |
 | et_xmlfile (for openpyxl) | MIT |
+| opentelemetry-api (for FastAPI's telemetry; pinned below 1.46) | Apache-2.0 |
 
 ## Browser libraries (steward screen's Model map)
 

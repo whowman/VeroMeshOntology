@@ -13,6 +13,10 @@ dependencies = [
     "acryl-datahub>=1.7,<1.9",  # Apache-2.0
     "pyoxigraph>=0.5,<0.6",     # MIT OR Apache-2.0
     "fastapi>=0.115",           # MIT
+    # Apache-2.0. Below 1.46: FastAPI's request telemetry calls opentelemetry._logs.get_logger as
+    # 1.45 had it, and 1.46 (4 December 2026) changed it, failing every request. Lift once
+    # FastAPI follows.
+    "opentelemetry-api>=1.30,<1.46",
     "uvicorn[standard]>=0.30",  # BSD-3-Clause
     "httpx>=0.27",              # BSD-3-Clause
     "pydantic-settings>=2.4",   # MIT
