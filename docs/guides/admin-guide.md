@@ -83,6 +83,8 @@ To write: Entra ID app registrations step by step (API app with app roles, UI ap
 | `steward` | Read, attest and correct, review conflicts and the attestation queue, verify the decision log |
 | `admin` | Everything, including registering sources and rebuilding the effective model |
 
+Anyone who may read the model can save their own *aspects* (named queries of the Model map); only an administrator can share one with everyone, or change or remove a shared one, and each such change is on the decision log (setting `graph-aspects`). A shared aspect on a field withheld from someone (Need to know, below) is listed for them but not run.
+
 Roles come from the token's roles claim (`VEROMESH_OIDC_ROLES_CLAIM`, with an optional prefix `VEROMESH_OIDC_ROLE_PREFIX`). The signed-in person is matched to a person in the model by `VEROMESH_PERSON_MATCH_FIELD` (email by default).
 
 ## Need to know

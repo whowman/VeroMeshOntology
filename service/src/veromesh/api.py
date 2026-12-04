@@ -26,6 +26,7 @@ from starlette.routing import Route
 
 from . import (
     __version__,
+    aspects,
     auth,
     branding,
     catalog,
@@ -44,6 +45,7 @@ from . import (
     gateway,
     gcsetup,
     graph,
+    groups,
     incremental,
     licence,
     lineage,
@@ -1370,6 +1372,175 @@ def create_app(
                 fields.append(f)
             out[t] = {"label": graph.label(t), "help": entities.TYPES[t].help, "fields": fields}
         return out
+
+    def aspect_refusal(c, who, a: dict) -> str | None:
+        """Why the caller may not run this aspect: it searches a personal field they may not see."""
+        if who.has(*auth.PERSONAL):
+            return None
+        q = a.get("query") or {}
+        types = [t for t in str(q.get("type") or "").split(",") if t] or list(graph.node_types())
+        hidden = set().union(*(auth.personal_fields(t, c, who) for t in types))
+        used = sorted({w.split(":", 1)[0] for w in q.get("where") or []} & hidden)
+        return f"It searches by {', '.join(used)}, which is personal." if used else None
+
+    def aspect_out(c, who, a: dict) -> dict:
+        refused = aspect_refusal(c, who, a)
+        mine = a.get("owner") == who.subject
+        return {
+            **{k: v for k, v in a.items() if k != "owner"},
+            "mine": mine,
+            "mayChange": aspects.may_change(a, who.subject, who.has(auth.ADMIN)),
+            "usable": refused is None,
+            **({"refused": refused} if refused else {}),
+        }
+
+    def hidden_for(c, who):
+        if who.has(*auth.PERSONAL):
+            return lambda t: frozenset()
+        return lambda t: auth.personal_fields(t, c, who)
+
+    @app.get("/api/v1/graph/groupings", dependencies=need(auth.READ), tags=["model"])
+    def graph_groupings(c: Cfg, who: Who) -> dict:
+        """What each type can be grouped by on the Model map (Group by): its lists of allowed
+        values, its single references, a person's department, and the department read through the
+        owner role. Personal fields the caller may not see are left out."""
+        return groups.options(hidden_for(c, who))
+
+    @app.get("/api/v1/graph/galaxy/{version}/groups", dependencies=need(auth.READ), tags=["model"])
+    def galaxy_groups(s: Svc, c: Cfg, who: Who, version: str, type: str, field: str) -> dict:
+        """The entities of ``type`` in one group per value of ``field`` (one solar system each, on
+        the Model map): each group's key, label and member nodes, largest first, an Unassigned
+        group for those with no value, and how many references run between each pair of groups."""
+        g = galaxy_at(s, c, who, version)
+        allowed = {o["field"] for o in groups.options(hidden_for(c, who)).get(type, [])}
+        if field not in allowed:
+            raise HTTPException(422, f"{type} cannot be grouped by {field} (or you may not see it).")
+        resolved, _ = prov._current(s.store)
+        try:
+            out = groups.group(resolved, type, field, g.index_of)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"type": type, "field": field, "groups": out, "links": groups.links(g, out)}
+
+    @app.get("/api/v1/graph/aspects", dependencies=need(auth.READ), tags=["model"])
+    def aspects_list(c: Cfg, who: Who) -> list[dict]:
+        """The caller's own aspects and the shared ones (saved queries of the Model map), each
+        saying whether the caller may change it and may run it (an aspect that searches a personal
+        field the caller may not see is not run for them)."""
+        return [aspect_out(c, who, a) for a in aspects.visible(usage_of(app).store, who.subject)]
+
+    @app.post("/api/v1/graph/aspects", dependencies=need(auth.READ), tags=["model"])
+    def aspects_create(c: Cfg, who: Who, dl: Log, body: Annotated[dict, Body()]) -> dict:
+        """Save an aspect: ``{"name", "description", "query": {type, name, where, status,
+        minConfidence, maxConfidence, findings}, "depth", "shared"}``. Anyone who may read the
+        model keeps their own; only administrators share one with everyone (on the decision log)."""
+        try:
+            clean = aspects.check(body)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if clean["shared"] and not who.has(auth.ADMIN):
+            raise HTTPException(403, "Only administrators share aspects with everyone; save it as your own.")
+        if aspect_refusal(c, who, clean):
+            raise HTTPException(403, aspect_refusal(c, who, clean))
+        try:
+            a = aspects.create(usage_of(app).store, who.subject, clean)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if a["shared"]:
+            dl.append(
+                {
+                    "kind": "configuration",
+                    "setting": aspects.SETTING,
+                    "value": {"created": a["id"], "name": a["name"], "query": a["query"]},
+                    "outcome": "changed",
+                    "subject": who.subject,
+                }
+            )
+        return aspect_out(c, who, a)
+
+    @app.put("/api/v1/graph/aspects/{aid}", dependencies=need(auth.READ), tags=["model"])
+    def aspects_update(c: Cfg, who: Who, dl: Log, aid: str, body: Annotated[dict, Body()]) -> dict:
+        """Change an aspect: one's own, or (administrators) a shared one."""
+        store = usage_of(app).store
+        a = aspects.get(store, aid)
+        if a is None:
+            raise HTTPException(404, "No such aspect.")
+        if not aspects.may_change(a, who.subject, who.has(auth.ADMIN)):
+            raise HTTPException(403, "Only administrators change a shared aspect; you may change your own.")
+        try:
+            clean = aspects.check({**a, **body})
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if clean["shared"] and not who.has(auth.ADMIN):
+            raise HTTPException(403, "Only administrators share aspects with everyone.")
+        new = aspects.update(store, aid, clean)
+        if a.get("shared") or new["shared"]:
+            dl.append(
+                {
+                    "kind": "configuration",
+                    "setting": aspects.SETTING,
+                    "value": {
+                        "changed": aid,
+                        "name": new["name"],
+                        "query": new["query"],
+                        "shared": new["shared"],
+                    },
+                    "outcome": "changed",
+                    "subject": who.subject,
+                }
+            )
+        return aspect_out(c, who, new)
+
+    @app.delete("/api/v1/graph/aspects/{aid}", dependencies=need(auth.READ), tags=["model"])
+    def aspects_delete(who: Who, dl: Log, aid: str) -> dict:
+        """Remove an aspect: one's own, or (administrators) a shared one."""
+        store = usage_of(app).store
+        a = aspects.get(store, aid)
+        if a is None:
+            raise HTTPException(404, "No such aspect.")
+        if not aspects.may_change(a, who.subject, who.has(auth.ADMIN)):
+            raise HTTPException(403, "Only administrators remove a shared aspect; you may remove your own.")
+        aspects.delete(store, aid)
+        if a.get("shared"):
+            dl.append(
+                {
+                    "kind": "configuration",
+                    "setting": aspects.SETTING,
+                    "value": {"deleted": aid, "name": a["name"]},
+                    "outcome": "changed",
+                    "subject": who.subject,
+                }
+            )
+        return {"deleted": aid}
+
+    @app.get("/api/v1/graph/galaxy/{version}/aspects/{aid}", dependencies=need(auth.READ), tags=["model"])
+    def aspects_open(s: Svc, c: Cfg, who: Who, version: str, aid: str) -> dict:
+        """An aspect's members now, worked out with the caller's permissions: the aspect and the
+        nodes that match its query (to put at the centre of the solar view)."""
+        a = aspects.get(usage_of(app).store, aid)
+        if a is None or not (a.get("shared") or a.get("owner") == who.subject):
+            raise HTTPException(404, "No such aspect.")
+        refused = aspect_refusal(c, who, a)
+        if refused:
+            raise HTTPException(403, refused)
+        q = a["query"]
+        r = galaxy_query(
+            s,
+            c,
+            who,
+            version,
+            type=q.get("type"),
+            name=q.get("name", ""),
+            where=q.get("where"),
+            status=q.get("status"),
+            minConfidence=q.get("minConfidence", 0.0),
+            maxConfidence=q.get("maxConfidence", 1.0),
+            findings=q.get("findings"),
+            center=None,
+            depth=1,
+            limit=galaxy.ASPECT_MAX,
+        )
+        return {"aspect": aspect_out(c, who, a), **r}
 
     @app.get("/api/v1/graph/confidence", dependencies=need(auth.READ), tags=["model"])
     def confidence_get() -> dict:
