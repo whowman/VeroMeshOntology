@@ -379,6 +379,17 @@ def create_app(
             a.state.gateway = g
         return a.state.gateway
 
+    # When someone (a person or an agent, signed in) last asked anything: /health reports how
+    # long ago, so a dev install can be switched off when no one has used it for a while
+    # (deploy/azure/power.yaml). Health checks and unsigned requests do not count.
+    app.state.last_activity = time.time()
+
+    @app.middleware("http")
+    async def note_activity(request: Request, call_next):
+        if request.headers.get("authorization") and request.url.path != "/health":
+            request.app.state.last_activity = time.time()
+        return await call_next(request)
+
     @app.middleware("http")
     async def read_only_after_expiry(request: Request, call_next):
         """After the licence's grace period (or 30 days unlicensed), writes that load or
@@ -525,7 +536,9 @@ def create_app(
     def health() -> dict:
         # planner: whether this copy has built the state edits and checks use (warming,
         # ready). It does not change the status: requests are served while it builds.
-        return {"status": "ok", "version": __version__, "planner": app.state.planner}
+        # idleSeconds: since the last signed-in request to this copy (or since it started).
+        idle = int(time.time() - app.state.last_activity)
+        return {"status": "ok", "version": __version__, "planner": app.state.planner, "idleSeconds": idle}
 
     @app.get("/ontologies", dependencies=need(auth.READ))
     def list_ontologies(s: Svc) -> list[str]:

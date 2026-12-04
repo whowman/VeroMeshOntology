@@ -1,0 +1,207 @@
+# Switching the ontology tool's dev install off, from inside the cluster, on time
+# (deploy/azure/README.md, "Turning it off and on"). GitHub's scheduler starts runs hours late
+# or skips them, so the nightly off lives here; the GitHub workflow stays as a backup and for
+# turning it on.
+#
+#   veromesh-power-night  at 11 PM Eastern, scales the veromesh node pool to zero.
+#   veromesh-power-idle   every 15 minutes, scales it to zero when no one (a person or an agent,
+#                         signed in) has asked VeroMesh anything for IDLE_SECONDS (2 hours):
+#                         each copy of the API reports how long since its last signed-in request
+#                         on /health (idleSeconds); the shortest counts.
+#
+# Both run on the assessment's nodes (never the pool they switch off), as the on/off identity
+# (setup.sh power-identity: it may scale that one node pool and nothing else), signed in through
+# workload identity: no secret. Applied by the deploy workflow with envsubst (NAMESPACE,
+# POWER_CLIENT_ID, AKS_RESOURCE_GROUP, AKS_NAME). To pause either:
+#   kubectl -n $NAMESPACE patch cronjob veromesh-power-idle -p '{"spec":{"suspend":true}}'
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: veromesh-power
+  namespace: ${NAMESPACE}
+  annotations:
+    azure.workload.identity/client-id: "${POWER_CLIENT_ID}"
+---
+# Reading where the API's copies are (to ask each how long it has been idle), and nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: veromesh-power
+  namespace: ${NAMESPACE}
+rules:
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: veromesh-power
+  namespace: ${NAMESPACE}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: veromesh-power
+subjects:
+  - kind: ServiceAccount
+    name: veromesh-power
+    namespace: ${NAMESPACE}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: veromesh-power
+  namespace: ${NAMESPACE}
+data:
+  power.sh: |
+    #!/bin/bash
+    # MODE=night: switch off. MODE=idle: switch off when every copy of the API has been idle
+    # for IDLE_SECONDS. Off when already off changes nothing.
+    set -euo pipefail
+    if [ "$MODE" = idle ]; then
+      sa=/var/run/secrets/kubernetes.io/serviceaccount
+      ips=$(curl -sf --cacert "$sa/ca.crt" -H "Authorization: Bearer $(cat "$sa/token")" \
+        "https://kubernetes.default.svc/apis/discovery.k8s.io/v1/namespaces/$NAMESPACE/endpointslices?labelSelector=kubernetes.io/service-name=$API_SERVICE" |
+        python3 -c 'import json,sys
+    print(" ".join(a for s in json.load(sys.stdin)["items"] for e in (s.get("endpoints") or [])
+                   if (e.get("conditions") or {}).get("ready") for a in e["addresses"]))')
+      if [ -z "$ips" ]; then echo "No copy of the API is ready (off, or starting): nothing to do."; exit 0; fi
+      least=""
+      for ip in $ips; do
+        idle=$(curl -sf --max-time 10 "http://$ip:$API_PORT/health" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("idleSeconds", 0))') || idle=0
+        if [ -z "$least" ] || [ "$idle" -lt "$least" ]; then least=$idle; fi
+      done
+      if [ "$least" -lt "$IDLE_SECONDS" ]; then echo "Used $((least / 60)) minutes ago: staying on."; exit 0; fi
+      echo "No one has used it for $((least / 60)) minutes: switching off."
+    else
+      echo "Nightly off."
+    fi
+    export HOME=/tmp AZURE_CORE_COLLECT_TELEMETRY=no
+    az login --service-principal -u "$AZURE_CLIENT_ID" -t "$AZURE_TENANT_ID" \
+      --federated-token "$(cat "$AZURE_FEDERATED_TOKEN_FILE")" --allow-no-subscriptions -o none
+    now=$(az aks nodepool show -g "$RG" --cluster-name "$AKS" -n "$POOL" --query count -o tsv)
+    if [ "$now" = 0 ]; then echo "Already off."; exit 0; fi
+    az aks nodepool scale -g "$RG" --cluster-name "$AKS" -n "$POOL" --node-count 0 --no-wait -o none
+    echo "Switched off: node pool $POOL to 0. The assessment is untouched; the ontology's data stays on its disks."
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: veromesh-power-night
+  namespace: ${NAMESPACE}
+spec:
+  schedule: "0 23 * * *"
+  timeZone: America/New_York
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600   # if the cluster missed 11 PM, still switch off within the hour
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 600
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            azure.workload.identity/use: "true"
+            app.kubernetes.io/name: veromesh-power
+        spec:
+          serviceAccountName: veromesh-power
+          restartPolicy: Never
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - {key: workload, operator: NotIn, values: [veromesh]}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: power
+              image: mcr.microsoft.com/azure-cli:2.64.0
+              command: ["bash", "/script/power.sh"]
+              env:
+                - {name: MODE, value: night}
+                - {name: NAMESPACE, value: "${NAMESPACE}"}
+                - {name: RG, value: "${AKS_RESOURCE_GROUP}"}
+                - {name: AKS, value: "${AKS_NAME}"}
+                - {name: POOL, value: veromesh}
+                - {name: API_SERVICE, value: veromesh-api}
+                - {name: API_PORT, value: "8700"}
+                - {name: IDLE_SECONDS, value: "7200"}
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {memory: 512Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - {name: script, mountPath: /script}
+          volumes:
+            - name: script
+              configMap: {name: veromesh-power}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: veromesh-power-idle
+  namespace: ${NAMESPACE}
+spec:
+  schedule: "*/15 * * * *"
+  timeZone: America/New_York
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 600
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            azure.workload.identity/use: "true"
+            app.kubernetes.io/name: veromesh-power
+        spec:
+          serviceAccountName: veromesh-power
+          restartPolicy: Never
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - {key: workload, operator: NotIn, values: [veromesh]}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: power
+              image: mcr.microsoft.com/azure-cli:2.64.0
+              command: ["bash", "/script/power.sh"]
+              env:
+                - {name: MODE, value: idle}
+                - {name: NAMESPACE, value: "${NAMESPACE}"}
+                - {name: RG, value: "${AKS_RESOURCE_GROUP}"}
+                - {name: AKS, value: "${AKS_NAME}"}
+                - {name: POOL, value: veromesh}
+                - {name: API_SERVICE, value: veromesh-api}
+                - {name: API_PORT, value: "8700"}
+                - {name: IDLE_SECONDS, value: "7200"}
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {memory: 512Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - {name: script, mountPath: /script}
+          volumes:
+            - name: script
+              configMap: {name: veromesh-power}
