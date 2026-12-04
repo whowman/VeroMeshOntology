@@ -7,7 +7,7 @@ import logging
 import threading
 import time
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -27,6 +27,7 @@ from starlette.routing import Route
 from . import (
     __version__,
     access,
+    aimodels,
     aspects,
     auth,
     branding,
@@ -1680,6 +1681,68 @@ def create_app(
             }
         )
         return galaxy.confidence_settings(store)
+
+    # ---------------------------------------------------------------- the AI model
+
+    @app.get("/api/v1/ai/model", dependencies=need(auth.ADMIN), tags=["ai"])
+    def ai_model_get(c: Cfg) -> dict:
+        """The language model VeroMesh may use (aimodels.py): an OpenAI-compatible endpoint and a
+        model, where the model comes from and how VeroMesh regards it, and VeroMesh's reference
+        models. The key is never shown, only whether one is set."""
+        return aimodels.view(usage_of(app).store.setting(aimodels.SETTING), bool(c.ai_api_key))
+
+    @app.put("/api/v1/ai/model", dependencies=need(auth.ADMIN), tags=["ai"])
+    def ai_model_put(c: Cfg, who: Who, dl: Log, body: Annotated[dict, Body()]) -> dict:
+        """Set the endpoint, the model, or whether it is on. A model from a developer based in
+        China (status ``caution``) is allowed, but only with ``"confirm": true`` after its warning
+        (409 without, with the warning); the choice, and the warning shown, go on the decision
+        log."""
+        try:
+            change = aimodels.check(body)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        store = usage_of(app).store
+        stored = {**(store.setting(aimodels.SETTING) or {}), **change}
+        cls = aimodels.classify(stored["model"]) if stored.get("model") else None
+        if "model" in change and cls and cls["status"] == "caution":
+            if not body.get("confirm"):
+                raise HTTPException(
+                    status_code=409,
+                    detail={"warning": cls["warning"], "classification": cls, "needsConfirm": True},
+                )
+            stored["confirmedBy"] = who.subject
+            stored["confirmedAt"] = datetime.now(UTC).isoformat(timespec="seconds")
+        elif "model" in change:
+            stored.pop("confirmedBy", None)
+            stored.pop("confirmedAt", None)
+        if stored.get("enabled") and not (stored.get("endpoint") and stored.get("model")):
+            raise HTTPException(422, "Give an endpoint and a model before turning it on.")
+        store.put_setting(aimodels.SETTING, stored)
+        # What was chosen, with how VeroMesh regards the model and the warning shown, if any.
+        value = dict(change)
+        if cls and "model" in change:
+            value["modelStatus"] = cls["status"]
+            if cls.get("warning"):
+                value["warning"] = cls["warning"]
+        entry = {
+            "kind": "configuration",
+            "setting": aimodels.SETTING,
+            "value": value,
+            "outcome": "changed",
+            "subject": who.subject,
+        }
+        dl.append(entry)
+        return aimodels.view(stored, bool(c.ai_api_key))
+
+    @app.post("/api/v1/ai/model/check", dependencies=need(auth.ADMIN), tags=["ai"])
+    def ai_model_check(c: Cfg) -> dict:
+        """Ask the endpoint which models it offers (each placed against the catalogue) and, with a
+        model set, send it a one-word question, to show the connection works. Nothing from the
+        model is kept."""
+        s = usage_of(app).store.setting(aimodels.SETTING) or {}
+        if not s.get("endpoint"):
+            raise HTTPException(422, "Set the endpoint first.")
+        return aimodels.probe(s["endpoint"], s.get("model") or "", c.ai_api_key)
 
     @app.get("/api/v1/graph/importance", dependencies=need(auth.READ), tags=["model"])
     def importance_get() -> dict:

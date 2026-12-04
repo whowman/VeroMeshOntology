@@ -43,6 +43,7 @@
       <li><a href="#admin-lineage">Lineage</a></li>
       <li><a href="#admin-governance">Governance</a></li>
       <li><a href="#admin-mapcolours">Model map</a></li>
+      <li><a href="#admin-ai">AI model</a></li>
       <li><a href="#admin-import">Import</a></li>
     </ul>
     <h2>Words</h2>
@@ -217,6 +218,16 @@
       <li><b>Importance</b> sets each planet's size: by default what depends on it (how many references point at it), or for a type, references of one kind or one of its fields, mixed with what depends on it by the slider. <b>Entities per solar system</b> sets how many stars the galaxy has.</li>
       <li><b>Attestation confidence</b> sets how close each planet orbits in the solar view: a score for each attestation status and each source fidelity band, how much each counts, and what each finding takes off.</li>
     </ul>
+  </section>
+
+  <section id="admin-ai" class="help-page">
+    <h1>AI model</h1>
+    <p>The language model VeroMesh may use. VeroMesh ships no model: point it at your own endpoint that speaks the OpenAI-compatible API, such as a private AI gateway (Iterate.ai AgentWatch, Azure OpenAI) or an inference server in your network (Iterate.ai Lifeboat, vLLM, Ollama). Nothing in VeroMesh calls it yet; reading documents is still done by rules.</p>
+    <ol>
+      <li>Give the <b>endpoint</b> and the <b>model</b>, tick <b>On</b> and <b>Save</b>. The key, if one is needed, comes from the install's secrets (<code>api.ai.existingSecret</code>), never from this page.</li>
+      <li><b>Check connection</b> lists the models the endpoint offers and has the model answer a one-word question.</li>
+    </ol>
+    <p>Every model is shown with who made it, where they are based, its licence, and how VeroMesh regards it: <b>VeroMesh reference</b> (what VeroMesh is built and tested on, and would deploy: OpenAI gpt-oss, IBM Granite), <b>Allowed</b>, <b>Read its licence</b> (Llama, Gemma), <b>Developer based in China</b> (Qwen, DeepSeek and others: you may use it after a warning, and the choice goes on the decision log) or <b>Origin unknown</b> (check its model card). A fine-tune that names its base is placed by it. A gateway can rename models, so your gateway's own allowlist remains the control. See <code>docs/ai.md</code>.</p>
   </section>
 
   <section id="admin-import" class="help-page">
