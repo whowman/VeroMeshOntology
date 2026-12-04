@@ -1152,8 +1152,13 @@ const VMGalaxy = (() => {
     s.hooks.detail(d, { flyTo, select, center, openEntity: s.hooks.openEntity });
   }
 
-  function drawReferences(i, refs) {
+  // Lines from the selected planet to what it refers to, only to planets that are shown: one the
+  // type filter or a query hides has no place on the map, so its line would end in empty space.
+  function drawReferences(i, all) {
     if (s.lines) { s.scene.remove(s.lines); s.lines.geometry.dispose(); s.lines = null; }
+    const refs = all.filter((r) => s.base[r.index] > 0 || (solar() && r.index === s.center));
+    const hidden = new Set(all.filter((r) => !refs.includes(r)).map((r) => r.index)).size;
+    if (hidden && s.hooks.note) s.hooks.note(`${count(hidden, "related entity is", "related entities are")} hidden by the type filter or query; they are listed under References on the right. Types: all shows them.`);
     if (!refs.length) { redraw(); return; }
     const pos = positions();
     const p = new Float32Array(refs.length * 6);
