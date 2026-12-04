@@ -102,6 +102,14 @@
             "existingSecret": {"type": "string"}
           }
         },
+        "ai": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "existingSecret": {"type": "string"},
+            "existingSecretKey": {"type": "string"}
+          }
+        },
         "usage": {
           "type": "object",
           "additionalProperties": false,

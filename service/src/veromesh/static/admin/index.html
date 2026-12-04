@@ -26,6 +26,7 @@
   <button role="tab" data-tab="lineage" title="Rolling the catalog's lineage up to flows between systems.">Lineage</button>
   <button role="tab" data-tab="governance" title="The rules VeroMesh governs by.">Governance</button>
   <button role="tab" data-tab="mapcolours" title="The Model map's colours, planet sizes and attestation confidence.">Model map</button>
+  <button role="tab" data-tab="ai" title="The language model VeroMesh may use: an OpenAI-compatible endpoint (a private gateway or inference server) and a model, with where the model comes from.">AI model</button>
   <button role="tab" data-tab="import" title="Load an ontology, vocabulary or capability map the organization already holds (OWL 2 / RDF or SKOS).">Import</button>
 </nav>
 
@@ -267,6 +268,29 @@
       </div>
     </form>
   </section>
+  <section id="tab-ai" class="tab" hidden>
+    <p class="lead">The language model VeroMesh may use, for example to read documents that rules cannot. VeroMesh ships no model and picks none: point it at your own endpoint that speaks the OpenAI-compatible API, such as a private AI gateway (Iterate.ai AgentWatch, Azure OpenAI), or an inference server inside your network (Iterate.ai Lifeboat, vLLM, Ollama). The key comes from the install's secrets, never from this page. Every model is shown with who made it and how VeroMesh regards it; a model from a developer based in China can be used, after a warning, and the choice goes on the decision log.</p>
+    <form id="ai-form" class="settings">
+      <label title="The address of the OpenAI-compatible API, e.g. https://ai-gateway.example.com/v1 (the /v1 may be left off).">Endpoint <input type="url" id="ai-endpoint" placeholder="https://ai-gateway.example.com/v1" size="44"></label>
+      <label title="The model's name as the endpoint lists it. Check connection lists what the endpoint offers.">Model <input type="text" id="ai-model" list="ai-models" placeholder="gpt-oss-20b" size="34"><datalist id="ai-models"></datalist></label>
+      <label class="inline" title="Off: nothing in VeroMesh calls the model, whatever is set here."><input type="checkbox" id="ai-enabled"> On</label>
+      <div class="buttons">
+        <button type="submit" class="primary" title="Save the endpoint and the model. On the decision log.">Save</button>
+        <button type="button" id="ai-check" class="secondary" title="Ask the endpoint which models it offers, and send the model a one-word question. Nothing is kept.">Check connection</button>
+      </div>
+    </form>
+    <div id="ai-confirm" class="banner warn" hidden>
+      <p id="ai-confirm-text"></p>
+      <button type="button" id="ai-confirm-yes" class="secondary" title="Use this model anyway: the choice and this warning go on the decision log.">Use it anyway</button>
+      <button type="button" id="ai-confirm-no" class="secondary" title="Keep the current model and pick another.">Choose another</button>
+    </div>
+    <div id="ai-current"></div>
+    <div id="ai-checked"></div>
+    <h2 class="section">VeroMesh's reference models</h2>
+    <p class="meta">What VeroMesh is built and tested on, and what it would deploy for you: open models from developers outside China, under licences that allow it. You may choose any other.</p>
+    <div id="ai-reference"></div>
+  </section>
+
   <section id="tab-import" class="tab" hidden>
     <p class="lead">Load an ontology, vocabulary or capability map the organization already holds, in W3C standards (OWL 2 / RDF or SKOS), into the model as a source. What fits the model's entity types comes in as a changeset, checked like any source's; every fact keeps its source and waits for its owner's attestation (the steward screen's Facts to confirm). What fits no type is listed below, not loaded, for a steward to place. Uploads are for administrators.</p>
     <form id="imp-form" class="settings">
