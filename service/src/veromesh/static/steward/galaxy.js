@@ -1,7 +1,9 @@
 /* VeroMesh steward screen: the solar view (the Model map's default) and the galaxy. Every entity
    of the model is a planet, its colour its type and its size its importance.
 
-   Solar view: the organization is the sun and every entity orbits it; the closer a planet, the
+   Solar view: it opens on the types, each a planet round the organization sized by its count;
+   clicking one shows all of that type's entities, and clicking one of those puts it at the centre.
+   Clicking the organization shows every entity at once: the organization is the sun and every entity orbits it; the closer a planet, the
    higher its attestation confidence (how much of what is held about it is attested, from sources
    of good fidelity, with no findings). Each type has its own sector of the sky. Right-click a
    planet to make it the sun: its relationships orbit it (only those of the chosen types when type
@@ -26,6 +28,10 @@ const VMGalaxy = (() => {
     shown: null, depth: 1, sun: null, orbits: null, R: null, down: null, near: null,
     aspect: null, parent: null, focusOf: null,
     grouping: null, posG: null, gObjects: null,
+    // The solar view opens on the types (drill "types": one planet per type round the
+    // organization); clicking one shows its entities (drill = that type's index); clicking one of
+    // those puts it at the centre (drill null, crumb = the type it came from, for the trail).
+    drill: "types", crumb: null, tPlanets: null, tObjects: null,
   };
   // The solar view comes flat (solar) or as a sphere to fly around (solar3d); the galaxy flat (2d) or in 3D.
   const solar = () => s.mode === "solar" || s.mode === "solar3d";
@@ -33,6 +39,9 @@ const VMGalaxy = (() => {
   // role, anything by department), each holding only its own entities.
   const grouped = () => s.mode === "groups";
   const deep = () => s.mode === "3d" || s.mode === "solar3d";
+  // The two first steps of the solar view: the types, then one type's entities.
+  const atTypes = () => solar() && s.drill === "types" && !s.focusOf;
+  const atType = () => solar() && typeof s.drill === "number" && !s.focusOf;
   const DIM = 0.16; // how much of a planet shows when it is not connected to what is selected
 
   // ---------------------------------------------------------------- shaders
@@ -321,6 +330,121 @@ const VMGalaxy = (() => {
     s.sectors = Array.from(counts, (c, t) => (c ? { t, from: start[t], width: width[t], count: c, reach: reach[t] } : null)).filter(Boolean);
   }
 
+  // The first step of the solar view: one planet per type on a ring round the organization, its
+  // size by how many entities it has (only the chosen types when type filters are on).
+  function typesLayout() {
+    const counts = new Float64Array(16);
+    const only = s.types ? new Set(s.types.map((t) => s.header.types.indexOf(t))) : null;
+    for (let i = 0; i < s.n; i++) if (!only || only.has(s.type[i])) counts[s.type[i]]++;
+    const list = [];
+    counts.forEach((c, t) => { if (c) list.push({ t, count: c }); });
+    const most = Math.max(1, ...list.map((x) => x.count));
+    const ring = Math.max(100, list.length * 16);
+    const step = (2 * Math.PI) / Math.max(list.length, 1);
+    list.forEach((x, k) => {
+      const a = Math.PI / 2 - k * step;
+      x.x = ring * Math.cos(a);
+      x.y = ring * Math.sin(a);
+      x.r = Math.min(ring * Math.sin(step / 2) * 0.8, ring * (0.045 + 0.09 * Math.sqrt(x.count / most)));
+    });
+    s.tPlanets = list;
+    s.R = { R0: 0, R1: ring * 1.25, sun: ring * 0.2, edges: [0, ring], inBand: [0, 0, 0, 0], inner: null };
+    s.sectors = [];
+  }
+
+  function planetTexture(colour, seed) {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 256;
+    const g = cv.getContext("2d");
+    const c = new T.Color(colour);
+    const rgb = (k) => `rgb(${Math.round(Math.min(1, c.r * k) * 255)},${Math.round(Math.min(1, c.g * k) * 255)},${Math.round(Math.min(1, c.b * k) * 255)})`;
+    g.save();
+    g.beginPath();
+    g.arc(128, 128, 120, 0, Math.PI * 2);
+    g.clip();
+    for (let y = 0; y < 256; y += 4) {
+      const band = Math.sin(y * (0.05 + seed * 0.03) + seed * 31) * 0.5 + Math.sin(y * 0.17 + seed * 13) * 0.15;
+      g.fillStyle = rgb(0.85 + 0.15 * band);
+      g.fillRect(0, y, 256, 4);
+    }
+    const light = g.createRadialGradient(80, 76, 10, 128, 128, 128);
+    light.addColorStop(0, "rgba(255,255,255,0.28)");
+    light.addColorStop(0.55, "rgba(0,0,0,0)");
+    light.addColorStop(1, "rgba(0,0,0,0.55)");
+    g.fillStyle = light;
+    g.fillRect(0, 0, 256, 256);
+    g.restore();
+    // A faint rim, so a dark type still stands out against the sky.
+    g.beginPath();
+    g.arc(128, 128, 120, 0, Math.PI * 2);
+    g.strokeStyle = "rgba(232,234,240,0.35)";
+    g.lineWidth = 3;
+    g.stroke();
+    const tex = new T.CanvasTexture(cv);
+    tex.colorSpace = T.SRGBColorSpace;
+    return tex;
+  }
+
+  function drawTypes() {
+    if (s.tObjects) { s.scene.remove(s.tObjects); s.tObjects.traverse((x) => { if (x.material) { if (x.material.map) x.material.map.dispose(); x.material.dispose(); } }); }
+    s.tObjects = null;
+    if (!atTypes() || !s.tPlanets) return;
+    const g = new T.Group();
+    for (const x of s.tPlanets) {
+      const sp = new T.Sprite(new T.SpriteMaterial({ map: planetTexture(s.palette.types[s.header.types[x.t]] || s.palette.text, (x.t * 0.137) % 1), transparent: true, depthWrite: false }));
+      sp.position.set(x.x, x.y, 0);
+      sp.scale.set(x.r * 2, x.r * 2, 1);
+      g.add(sp);
+    }
+    s.tObjects = g;
+    s.scene.add(g);
+  }
+
+  // The type planet under the pointer (its index in s.tPlanets), or -1; -2 for the sun.
+  function typeAt(ev) {
+    if (!atTypes() || !s.tPlanets || !s.renderer) return -1;
+    const rect = s.renderer.domElement.getBoundingClientRect();
+    const mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+    const P = projector();
+    for (let k = 0; k < s.tPlanets.length; k++) {
+      const x = s.tPlanets[k];
+      const q = P(x.x, x.y, 0, x.r);
+      if (q && Math.hypot(q[0] - mx, q[1] - my) <= Math.max(q[2], 8)) return k;
+    }
+    const q = P(0, 0, 0, s.R.sun);
+    if (q && Math.hypot(q[0] - mx, q[1] - my) <= Math.max(q[2], 10)) return -2;
+    return -1;
+  }
+
+  // The types again (the first step), every entity at once, or one type's entities.
+  function drillTypes() {
+    Object.assign(s, { drill: "types", crumb: null, center: -1, near: null, trail: [], aspect: null, parent: null, focusOf: null });
+    afterDrill();
+    const k = s.tPlanets ? s.tPlanets.length : 0;
+    s.hooks.note(`${num(s.n)} entities of ${count(k, "type", "types")} round the organization, each type a planet sized by how many it has. Click a type to see all of its entities; click the organization to see every entity at once.`);
+  }
+
+  function drillAll() {
+    Object.assign(s, { drill: null, crumb: null });
+    afterDrill();
+    s.hooks.note(`${num(s.n)} entities in orbit round the organization: the closer, the more confident. Click a planet for its details; right-click to put it at the centre. Reset returns to the types.`);
+  }
+
+  function drillType(t) {
+    Object.assign(s, { drill: t, crumb: null, center: -1, near: null, trail: [], aspect: null, parent: null, focusOf: null });
+    afterDrill();
+    const n = s.shown ? s.shown.length : 0;
+    s.hooks.note(`${count(n, typeLabel(s.header.types[t]).replace(/s$/, "").toLowerCase(), typeLabel(s.header.types[t]).toLowerCase())}: the closer, the more confident. Click one to put it at the centre with what it relates to around it.`);
+  }
+
+  function afterDrill() {
+    unselect();
+    applyVisibility();
+    relayout();
+    if (s.hooks.trail) s.hooks.trail(trail());
+    if (s.hooks.detail && s.hooks.cleared) s.hooks.cleared();
+  }
+
   function sizeK() {
     if (grouped()) return s.grouping ? s.grouping.k : 1;
     if (!solar() || !s.R) return 1;
@@ -356,6 +480,7 @@ const VMGalaxy = (() => {
     if (!solar()) return;
     let colour = s.palette.sun || "#E8A84A";
     if (s.center >= 0) colour = s.palette.types[s.header.types[s.type[s.center]]] || s.palette.text;
+    else if (atType()) colour = s.palette.types[s.header.types[s.drill]] || colour;
     else if (s.aspect) {
       const kinds = new Set(s.aspect.members.map((i) => s.type[i]));
       if (kinds.size === 1) colour = s.palette.types[s.header.types[[...kinds][0]]] || colour;
@@ -399,6 +524,7 @@ const VMGalaxy = (() => {
     g.renderOrder = -3;
     s.orbits = g;
     s.scene.add(g);
+    drawTypes();
   }
 
   // Where the confidence bands start (the words are the server's: GET /api/v1/graph/confidence).
@@ -437,6 +563,7 @@ const VMGalaxy = (() => {
 
     const g = new T.BufferGeometry();
     if (solar()) solarLayout();
+    if (atTypes()) typesLayout();
     if (grouped()) groupLayout();
     g.setAttribute("position", new T.BufferAttribute(positions(), 3));
     g.setAttribute("aVis", new T.BufferAttribute(s.vis, 1));
@@ -489,6 +616,10 @@ const VMGalaxy = (() => {
 
     const el_ = s.renderer.domElement;
     el_.addEventListener("click", (ev) => {
+      const tk = typeAt(ev);
+      if (tk >= 0) { drillType(s.tPlanets[tk].t); return; }
+      if (tk === -2) { drillAll(); return; }
+      if (atType()) { const i = pick(ev); if (i >= 0) center(i).catch((e) => say(e.message, "error")); return; }
       const gk = groupAt(ev);
       if (gk >= 0) { unselect(); if (s.hooks.group) s.hooks.group(groupInfo(gk), { flyTo, select, center, centerSet }); return; }
       const i = pick(ev);
@@ -614,6 +745,19 @@ const VMGalaxy = (() => {
   }
 
   async function hover(ev) {
+    const tk = typeAt(ev);
+    if (tk !== -1) {
+      const rect = s.renderer.domElement.getBoundingClientRect();
+      if (tk === -2) s.tip.textContent = "The organization: click to see every entity at once";
+      else {
+        const x = s.tPlanets[tk];
+        s.tip.textContent = `${typeLabel(s.header.types[x.t])} · ${num(x.count)}: click to see them all`;
+      }
+      s.tip.style.left = `${ev.clientX - rect.left + 14}px`;
+      s.tip.style.top = `${ev.clientY - rect.top + 10}px`;
+      s.tip.hidden = false;
+      return;
+    }
     const gk = groupAt(ev);
     if (gk >= 0) {
       const gr = s.grouping.groups[gk];
@@ -628,7 +772,7 @@ const VMGalaxy = (() => {
     if (i < 0) { s.tip.hidden = true; return; }
     const name = want(i);
     const rect = s.renderer.domElement.getBoundingClientRect();
-    s.tip.textContent = `${name || "…"} · ${typeLabel(s.header.types[s.type[i]])} · ${words(s.conf[i])}`;
+    s.tip.textContent = `${name || "…"} · ${typeLabel(s.header.types[s.type[i]])} · ${words(s.conf[i])}${atType() ? ": click to put it at the centre" : ""}`;
     s.tip.style.left = `${ev.clientX - rect.left + 14}px`;
     s.tip.style.top = `${ev.clientY - rect.top + 10}px`;
     s.tip.hidden = false;
@@ -722,8 +866,19 @@ const VMGalaxy = (() => {
       kids.push(d);
     };
     const sun = P(0, 0, 0, s.R.sun);
+    if (atTypes()) {
+      if (sun) put("sun", "The organization", sun[0], sun[1] + sun[2] * 1.3 + 18, 16 * 8, 18);
+      for (const x of s.tPlanets || []) {
+        const q = P(x.x, x.y, 0, x.r);
+        if (!q) continue;
+        const t = `${typeLabel(s.header.types[x.t])} · ${num(x.count)}`;
+        put("sys", t, q[0], q[1] + q[2] + 20, t.length * 7.4, 18);
+      }
+      s.overlay.replaceChildren(...kids);
+      return;
+    }
     if (sun) {
-      const t = s.center >= 0 ? (want(s.center) || "…") : s.aspect ? `${s.aspect.label} · ${num(s.aspect.members.length)}` : "The organization";
+      const t = s.center >= 0 ? (want(s.center) || "…") : atType() ? `${typeLabel(s.header.types[s.drill])} · ${num(s.shown ? s.shown.length : 0)}` : s.aspect ? `${s.aspect.label} · ${num(s.aspect.members.length)}` : "The organization";
       put("sun", t, sun[0], sun[1] + sun[2] * 1.3 + 18, t.length * 8, 18);
     }
     // Each band's name on its ring, at the top (where it is not hidden by the sun's name).
@@ -732,7 +887,7 @@ const VMGalaxy = (() => {
       const q = P(0, s.R.edges[b + 1], 0, 1);
       if (q) put("band", w, q[0], q[1] - 2, w.length * 6.6, 14);
     });
-    for (const sec of s.sectors || []) {
+    for (const sec of atType() ? [] : s.sectors || []) {
       const a = sec.from + sec.width / 2;
       const r = (sec.reach || s.R.R1) + 0.03 * s.R.R1;
       const q = P(Math.cos(a) * r, Math.sin(a) * r, 0, 1);
@@ -970,6 +1125,8 @@ const VMGalaxy = (() => {
       // chosen types (an aspect's own members stay, whatever their type).
       else if (!near && types && !types.has(s.type[i])) v = 0;
       if (v && inQuery && !inQuery[i] && i !== s.center) v = 0;
+      if (atTypes()) v = 0; // the types are drawn as planets of their own
+      else if (atType() && s.type[i] !== s.drill) v = 0;
       base[i] = v;
       if (v && (near || types || inQuery)) shown.push(i);
     }
@@ -982,6 +1139,8 @@ const VMGalaxy = (() => {
     if (solar() && s.center >= 0) base[s.center] = 0; // it is the sun
     if (solar() && s.aspect && s.aspect.folded) for (const i of s.aspect.members) base[i] = 0;
     s.shown = near || types || inQuery ? shown : null;
+    if (atTypes()) s.shown = [];
+    else if (atType()) s.shown = shown.length || (types || inQuery) ? shown : Array.from({ length: n }, (_, i) => i).filter((i) => base[i] > 0);
     dim();
   }
 
@@ -994,6 +1153,7 @@ const VMGalaxy = (() => {
   function relayout() {
     if (!solar() || !s.points) return;
     solarLayout();
+    if (atTypes()) typesLayout();
     s.points.geometry.getAttribute("position").needsUpdate = true;
     s.points.material.uniforms.uK.value = sizeK();
     drawSolar();
@@ -1049,6 +1209,8 @@ const VMGalaxy = (() => {
     if (s.header.version !== v) return;
     for (const [i, n] of Object.entries(r.names || {})) if (nameOf(Number(i)) == null) s.names.set(`#${i}`, [n]);
     if (!(opts && opts.back) && s.focusOf) s.trail.push(s.focusOf);
+    if (!s.focusOf) s.crumb = typeof s.drill === "number" ? s.drill : null;
+    s.drill = null;
     s.focusOf = f;
     s.near = new Map(r.indexes.map((gi, k) => [gi, r.distance[k]]));
     s.parent = new Map(r.indexes.map((gi, k) => [gi, r.parent[k]]).filter(([, p]) => p >= 0));
@@ -1078,7 +1240,7 @@ const VMGalaxy = (() => {
         (s.types ? " of the chosen types" : "") +
         ` within ${depth} ${depth === 1 ? "step" : "steps"}. Closer is more confident.` +
         (s.aspect && s.aspect.folded ? ` Over ${num(ASPECT_DRAWN)} members, so they are folded into the sun; their list is on the right.` : "") +
-        " Reset returns to the whole organization.",
+        " Reset returns to the types.",
     );
     if (f.members) {
       unselect();
@@ -1088,11 +1250,17 @@ const VMGalaxy = (() => {
 
   function trail() {
     const name = (f) => (f.members ? f.label : nameOf(f.index) || "…");
-    return s.trail.concat(s.focusOf ? [s.focusOf] : []).map((f) => ({ name: name(f) }));
+    const head = atType() ? [s.drill] : s.focusOf && s.crumb !== null ? [s.crumb] : [];
+    return head.map((t) => ({ name: typeLabel(s.header.types[t]) }))
+      .concat(s.trail.concat(s.focusOf ? [s.focusOf] : []).map((f) => ({ name: name(f) })));
   }
 
-  // Back to an earlier centre in the trail.
+  // Back to an earlier step in the trail: the type the centring started from, or an earlier centre.
   async function back(k) {
+    if (s.focusOf && s.crumb !== null) {
+      if (k === 0) { drillType(s.crumb); return; }
+      k -= 1;
+    }
     const f = s.trail[k];
     s.trail = s.trail.slice(0, k);
     await focus(f, { back: true });
@@ -1110,6 +1278,7 @@ const VMGalaxy = (() => {
   // Show only these planets (a query's answer), or every one again (null).
   function setQuery(indexes) {
     s.query = indexes ? indexes.slice() : null;
+    if (indexes && s.drill === "types") s.drill = null;
     applyVisibility();
     relayout();
     redraw();
@@ -1117,12 +1286,13 @@ const VMGalaxy = (() => {
 
   // Back to the start: the whole organization, no filters, nothing selected.
   function reset() {
-    Object.assign(s, { center: -1, near: null, trail: [], types: null, query: null, depth: 1, aspect: null, parent: null, focusOf: null });
+    Object.assign(s, { center: -1, near: null, trail: [], types: null, query: null, depth: 1, aspect: null, parent: null, focusOf: null, drill: "types", crumb: null });
     unselect();
     applyVisibility();
     if (solar()) relayout(); else fit();
     redraw();
     if (s.hooks.trail) s.hooks.trail([]);
+    if (solar()) drillTypes();
   }
 
   // ---------------------------------------------------------------- selection
@@ -1176,6 +1346,7 @@ const VMGalaxy = (() => {
   }
 
   function flyTo(i, andSelect) {
+    if ((atTypes() || atType()) && s.type[i] !== s.drill && !(s.types && !s.types.includes(s.header.types[s.type[i]]))) drillType(s.type[i]);
     if (s.vis[i] < 0.01 && !(solar() && i === s.center)) {
       // Filtered out: show everything again so the planet can be seen.
       Object.assign(s, { types: null, query: null });
@@ -1224,8 +1395,8 @@ const VMGalaxy = (() => {
   }
 
   function drawSolarOff() {
-    for (const o of [s.sun, s.orbits, s.gObjects]) if (o && s.scene) s.scene.remove(o);
-    s.sun = s.orbits = s.gObjects = null;
+    for (const o of [s.sun, s.orbits, s.gObjects, s.tObjects]) if (o && s.scene) s.scene.remove(o);
+    s.sun = s.orbits = s.gObjects = s.tObjects = null;
   }
 
   function watch() {
@@ -1256,7 +1427,14 @@ const VMGalaxy = (() => {
     }
     const t1 = performance.now();
     if (!s.n) { host.replaceChildren(); hooks.note("The model is empty."); return s.header; }
+    if (was !== s.header.version || !s.drill) applyVisibility();
     build();
+    if (atTypes() || atType()) {
+      if (hooks.trail) hooks.trail(trail());
+      if (atTypes()) drillTypes(); else drillType(s.drill);
+      watch();
+      return s.header;
+    }
     const t2 = performance.now();
     const what = mode === "groups"
       ? "Choose what to group, and by which field."
@@ -1274,7 +1452,7 @@ const VMGalaxy = (() => {
   }
 
   return {
-    show, stop, find, flyTo, select, center, centerSet, back, reset, setTypes, setQuery, hasFilters, groupBy,
+    show, stop, find, flyTo, select, center, centerSet, back, reset, setTypes, setQuery, hasFilters, groupBy, drillTypes, drillType, drillAll,
     available: () => !!T,
     get header() { return s.header; },
     get centre() { return s.center; },
