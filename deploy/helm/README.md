@@ -92,6 +92,7 @@ With DataHub installed as release `datahub` in the same namespace, the default `
 | `api.licence.existingSecret` / `key` | empty / `licence.json` | a Secret with the licence VeroMesh issued; unset, an administrator loads it on the Administration area's Licence page. Without a licence the install runs 30 days, then goes read-only (service/README.md, "Licence") |
 | `backup.encryption.recipients` | none: required | the customer's public keys (`age-keygen`, or SSH); backups are encrypted to them |
 | `backup.schedule` / `backup.keep` | `17 2 * * *` / `30` | nightly in `api.timeZone`; backups kept |
+| `backup.suspend` | `false` | `true`: no backups on the schedule, only on demand from the CronJob (`kubectl create job --from=cronjob/<release>-backup`), for an install switched off at night that backs up before it goes (deploy/azure/power.yaml) |
 | `backup.rclone.existingSecret` / `remote` | none: this or a volume is required | off-site: a Secret with `rclone.conf`, and e.g. `azure:veromesh-backups/prod` |
 | `backup.volume.existingClaim` | empty | or a PersistentVolumeClaim you create (a pilot; not off-site) |
 | `backup.graphFrom` | `writer` | or `replicas`, to spare the writer |

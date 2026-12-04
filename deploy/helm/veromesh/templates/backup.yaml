@@ -51,6 +51,9 @@ metadata:
 spec:
   schedule: {{ $b.schedule | quote }}
   timeZone: {{ .Values.api.timeZone | quote }}
+  # Suspended: no backup on the schedule; one is still taken from this template on demand
+  # (kubectl create job --from=cronjob/...), as an install that switches itself off does.
+  suspend: {{ $b.suspend | default false }}
   concurrencyPolicy: Forbid
   # A backup missed by more than an hour (cluster down) waits for the next night.
   startingDeadlineSeconds: 3600
