@@ -17,6 +17,15 @@
       "422"
     ]
   },
+  "DELETE /api/v1/graph/aspects/{aid}": {
+    "params": [
+      "aid (path)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
   "DELETE /api/v1/{type_}/{rid}": {
     "params": [
       "rid (path)",
@@ -296,6 +305,12 @@
       "422"
     ]
   },
+  "GET /api/v1/graph/aspects": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
   "GET /api/v1/graph/confidence": {
     "params": [],
     "status": [
@@ -328,9 +343,30 @@
       "422"
     ]
   },
+  "GET /api/v1/graph/galaxy/{version}/aspects/{aid}": {
+    "params": [
+      "aid (path)",
+      "version (path)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
   "GET /api/v1/graph/galaxy/{version}/find": {
     "params": [
       "q (query)",
+      "version (path)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "GET /api/v1/graph/galaxy/{version}/groups": {
+    "params": [
+      "field (query)",
+      "type (query)",
       "version (path)"
     ],
     "status": [
@@ -395,6 +431,12 @@
     "status": [
       "200",
       "422"
+    ]
+  },
+  "GET /api/v1/graph/groupings": {
+    "params": [],
+    "status": [
+      "200"
     ]
   },
   "GET /api/v1/graph/importance": {
@@ -943,6 +985,16 @@
       "200"
     ]
   },
+  "POST /api/v1/graph/aspects": {
+    "body": {
+      "application/json": "object"
+    },
+    "params": [],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
   "POST /api/v1/graph/galaxy/{version}/around": {
     "body": {
       "application/json": "object"
@@ -1312,6 +1364,18 @@
       "application/json": "object"
     },
     "params": [],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "PUT /api/v1/graph/aspects/{aid}": {
+    "body": {
+      "application/json": "object"
+    },
+    "params": [
+      "aid (path)"
+    ],
     "status": [
       "200",
       "422"
