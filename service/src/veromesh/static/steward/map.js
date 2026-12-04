@@ -264,6 +264,41 @@ const VMMap = (() => {
       parts.push(ul);
     }
     box.replaceChildren(...parts);
+    if (n.type === "people") accessBox(n.entityId, box).catch(() => {});
+  }
+
+  // A person's access to systems (issue #150): what comes with the roles they fill, and what
+  // goes beyond them, each with its reason or flagged when it has none.
+  async function accessBox(pid, box) {
+    const a = await api(`/api/v1/people/${encodeURIComponent(pid)}/access`);
+    if (!a.known && !a.fromRoles.length && !a.beyondRoles.length) return;
+    const sec = el("div");
+    const h = el("h3", null, "Access to systems");
+    h.title = "From the identity system. A person in a role has everything the role needs; access beyond the roles they fill needs a reason (an access exception).";
+    sec.append(h);
+    const list = (title, items, line, help) => {
+      if (!items.length) return;
+      const p = el("p", "meta", title);
+      p.title = help;
+      const ul = el("ul", "map-refs");
+      for (const it of items) ul.append(line(it));
+      sec.append(p, ul);
+    };
+    const roleNames = (ids) => ids.map((r) => (a.roles.find((x) => x.role === r) || { name: r }).name).join(", ");
+    list("From the roles they fill", a.fromRoles, (it) => el("li", null, `${it.name} (${roleNames(it.roles)})`), "Systems the person's roles need, so their access comes with the role.");
+    list("Beyond their roles", a.beyondRoles, (it) => {
+      const li = el("li");
+      const x = it.exception;
+      if (it.status === "explained") li.append(el("span", null, `${it.name}: ${x.reason}${x.until ? ` (until ${x.until})` : ""}`));
+      else {
+        const bad = el("span", "chip bad", it.status === "expired" ? `${it.name}: exception ended ${x.until}` : `${it.name}: no reason recorded`);
+        bad.title = "A finding for the system's business owner: record an access exception (a reason) or remove the access.";
+        li.append(bad);
+      }
+      return li;
+    }, "Systems the person can access that none of their roles needs. Each needs a reason, an access exception.");
+    list("Needed by their roles, not given", a.notGranted, (it) => el("li", null, `${it.name} (${roleNames(it.roles)})`), "Systems the person's roles need that the identity system does not show them having.");
+    box.append(sec);
   }
 
   function fieldLabel(t, k) {
