@@ -3,7 +3,9 @@
 # zero: its pods stop, their disks and data stay. On brings the nodes back and waits until
 # VeroMesh answers. Runs from main, with no approval; the identity may scale that one node
 # pool and nothing else. From a phone: the GitHub app > Actions > Ontology on/off > Run.
-# It also turns the tool off every night (the schedule below).
+# It also turns the tool off every night (the schedule below), as a backup: GitHub starts
+# scheduled runs late or skips them, so the switch-off that keeps time runs inside the cluster
+# (deploy/azure/power.yaml: at 11 PM Eastern, and after two hours unused).
 name: Ontology on/off
 
 on:

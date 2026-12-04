@@ -115,6 +115,17 @@ jobs:
           export NAMESPACE HOST
           envsubst '${NAMESPACE} ${HOST}' < deploy/azure/route.yaml | kubectl apply -f -
 
+      - name: Switch-off in the cluster (at 11 PM Eastern, and after two hours unused)
+        run: |
+          export NAMESPACE POWER_CLIENT_ID="${{ vars.POWER_CLIENT_ID }}" \
+            AKS_RESOURCE_GROUP="${{ vars.AKS_RESOURCE_GROUP }}" AKS_NAME="${{ vars.AKS_NAME }}"
+          if [ -z "$POWER_CLIENT_ID" ]; then
+            echo "::warning::Not installed: run ./setup.sh power-identity once in Cloud Shell (deploy/azure/README.md, Turning it off and on), then deploy again."
+            exit 0
+          fi
+          envsubst '${NAMESPACE} ${POWER_CLIENT_ID} ${AKS_RESOURCE_GROUP} ${AKS_NAME}' < deploy/azure/power.yaml | kubectl apply -f -
+          echo "The tool switches itself off at 11 PM Eastern and after two hours with no one using it." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Install check (helm test)
         run: helm test veromesh -n "$NAMESPACE" --logs --timeout 5m
 

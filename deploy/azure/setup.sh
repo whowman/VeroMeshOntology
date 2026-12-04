@@ -351,6 +351,20 @@ step_power_identity() {
   local subnet
   subnet=$(az aks nodepool show -g "$RESOURCE_GROUP" --cluster-name "$AKS" -n "$POOL" --query vnetSubnetId -o tsv)
   [[ -z $subnet ]] || assign "Network Contributor" "$subnet" "$principal" ServicePrincipal
+  # The same identity for the switch-off inside the cluster (power.yaml: at 11 PM Eastern, and
+  # after two hours with no one using it), signed in through workload identity: no secret.
+  # Turning on the cluster's OIDC issuer and workload identity changes nothing else and costs nothing.
+  local wi issuer
+  wi=$(az aks show -g "$RESOURCE_GROUP" -n "$AKS" --query "[oidcIssuerProfile.enabled, securityProfile.workloadIdentity.enabled]" -o tsv | tr -d '[:space:]')
+  if [[ $wi != truetrue ]]; then
+    echo "  Turning on the cluster's OIDC issuer and workload identity (a few minutes)"
+    az aks update -g "$RESOURCE_GROUP" -n "$AKS" --enable-oidc-issuer --enable-workload-identity -o none
+  fi
+  issuer=$(az aks show -g "$RESOURCE_GROUP" -n "$AKS" --query oidcIssuerProfile.issuerUrl -o tsv)
+  exists az identity federated-credential show -g "$RESOURCE_GROUP" --identity-name "$ID_POWER" -n cluster-power ||
+    az identity federated-credential create -g "$RESOURCE_GROUP" --identity-name "$ID_POWER" -n cluster-power \
+      --issuer "$issuer" --subject "system:serviceaccount:$NAMESPACE:veromesh-power" \
+      --audiences api://AzureADTokenExchange -o none
   if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
     # No reviewer (turning it on or off is yours to do at any time), from main only.
     gh api -X PUT "repos/$GITHUB_REPO/environments/$POWER_ENVIRONMENT" --input - >/dev/null <<JSON
@@ -368,6 +382,10 @@ NODE_COUNT=$POOL_COUNT
 NAMESPACE=$NAMESPACE
 V
     echo "  Environment $POWER_ENVIRONMENT and its variables set: Actions > Ontology on/off."
+    # The deploy workflow applies power.yaml with this identity's client ID.
+    gh variable set POWER_CLIENT_ID --repo "$GITHUB_REPO" --env "$ENVIRONMENT" \
+      --body "$(az identity show -g "$RESOURCE_GROUP" -n "$ID_POWER" --query clientId -o tsv)"
+    echo "  The deploy workflow will install the switch-off in the cluster (power.yaml) on its next run."
   fi
 }
 
