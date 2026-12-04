@@ -92,6 +92,7 @@ Job roles or positions. Not access-control roles.
 | ID | yes | ID | Unique key for this row (see the conventions above). |
 | Name | yes | text | Display name of the role. |
 | Definition |  | text | What the role is accountable for, as its job description would say it. |
+| Needs access to systems |  | ID of Systems (several, separated by `;`) | IDs of the systems anyone filling the role needs access to. A person's access beyond the roles they fill needs an access exception. |
 
 ## People
 
@@ -107,6 +108,19 @@ Only role-relevant facts. Anything else is rejected by the validation rules.
 | Reports to |  | ID of People | ID of the person's manager. Personal: shown only to those who need it. |
 | Department |  | text | Department or supervisory organization code, from HR. Used for an authority's scope. |
 | Cost centre |  | text | Cost centre code, from HR or finance. Used for an authority's scope. |
+| Has access to systems |  | ID of Systems (several, separated by `;`) | IDs of the systems the person can access, usually from the identity system. Access beyond what the person's roles need is shown apart and needs an access exception. |
+
+## Access exceptions
+
+A person's access to a system beyond what the roles they fill need, with its reason. Access beyond a person's roles with no current exception is a finding. Rows have no ID of their own: each belongs to the row it names.
+
+| Column | Required | Holds | What it means |
+| --- | --- | --- | --- |
+| Person | yes | ID of People | ID of the person whose access goes beyond the roles they fill. |
+| System | yes | ID of Systems | ID of the system the person may access beyond their roles. |
+| Reason | yes | text | Why the person needs this access, e.g. 'covering the treasury analyst's leave'. |
+| Approved by role |  | ID of Roles | ID of the role whose holder approved the exception, e.g. the system's business owner. |
+| Until |  | date (YYYY-MM-DD) | The last day the exception holds (YYYY-MM-DD). Leave empty if it has no end date. |
 
 # Governance sheets
 

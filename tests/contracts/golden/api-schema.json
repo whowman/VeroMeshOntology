@@ -474,6 +474,17 @@
         "label": "Definition",
         "multi": false,
         "required": false
+      },
+      {
+        "help": "IDs of the systems anyone filling the role needs access to. A person's access beyond the roles they fill needs an access exception. Separate several with ';'.",
+        "key": "needsAccessToSystems",
+        "kind": "ref",
+        "label": "Needs access to systems",
+        "multi": true,
+        "required": false,
+        "targets": [
+          "systems"
+        ]
       }
     ],
     "help": "Job roles or positions. Not access-control roles.",
@@ -555,12 +566,88 @@
         "label": "Cost centre",
         "multi": false,
         "required": false
+      },
+      {
+        "help": "IDs of the systems the person can access, usually from the identity system. Access beyond what the person's roles need is shown apart and needs an access exception. Separate several with ';'.",
+        "key": "hasAccessToSystems",
+        "kind": "ref",
+        "label": "Has access to systems",
+        "multi": true,
+        "required": false,
+        "targets": [
+          "systems"
+        ]
       }
     ],
     "help": "Only role-relevant facts. Anything else is rejected by the validation rules.",
     "keyed": true,
     "label": "People",
     "type": "people"
+  },
+  {
+    "fields": [
+      {
+        "help": "Optional; generated from the other fields when omitted.",
+        "key": "id",
+        "kind": "id",
+        "label": "ID",
+        "multi": false,
+        "required": false
+      },
+      {
+        "help": "ID of the person whose access goes beyond the roles they fill.",
+        "key": "person",
+        "kind": "ref",
+        "label": "Person",
+        "multi": false,
+        "required": true,
+        "targets": [
+          "people"
+        ]
+      },
+      {
+        "help": "ID of the system the person may access beyond their roles.",
+        "key": "system",
+        "kind": "ref",
+        "label": "System",
+        "multi": false,
+        "required": true,
+        "targets": [
+          "systems"
+        ]
+      },
+      {
+        "help": "Why the person needs this access, e.g. 'covering the treasury analyst's leave'.",
+        "key": "reason",
+        "kind": "text",
+        "label": "Reason",
+        "multi": false,
+        "required": true
+      },
+      {
+        "help": "ID of the role whose holder approved the exception, e.g. the system's business owner.",
+        "key": "approvedByRole",
+        "kind": "ref",
+        "label": "Approved by role",
+        "multi": false,
+        "required": false,
+        "targets": [
+          "roles"
+        ]
+      },
+      {
+        "help": "The last day the exception holds (YYYY-MM-DD). Leave empty if it has no end date.",
+        "key": "until",
+        "kind": "date",
+        "label": "Until",
+        "multi": false,
+        "required": false
+      }
+    ],
+    "help": "A person's access to a system beyond what the roles they fill need, with its reason. Access beyond a person's roles with no current exception is a finding.",
+    "keyed": false,
+    "label": "Access exceptions",
+    "type": "access-exceptions"
   },
   {
     "fields": [

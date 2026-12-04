@@ -80,6 +80,8 @@ RANKING: dict[str, list[str]] = {
     "system-instances": ["cmdb", "catalog", "spreadsheet"],
     "authorities": ["erp", "iam", "spreadsheet"],
     "co-approvals": ["erp", "iam", "spreadsheet"],
+    # Access exceptions are recorded where access is granted: the identity system first.
+    "access-exceptions": ["iam", "spreadsheet"],
     "ai-use-cases": ["governance", "spreadsheet"],
     # Enterprise architecture (ServiceNow EA, SAP LeanIX) keeps the capability map.
     "capabilities": ["ea", "governance", "spreadsheet"],
@@ -91,7 +93,8 @@ DEFAULT_RANKING = ["spreadsheet"]
 # Fields where the system of record wins over a steward correction (decision 1).
 # Every other field: a steward correction wins, and the disagreement stays a conflict.
 SOURCE_WINS: dict[str, set[str]] = {
-    "people": {"name", "employeeId", "email", "rolesFilled", "reportsTo"},
+    # The identity system is the record of what a person can access.
+    "people": {"name", "employeeId", "email", "rolesFilled", "reportsTo", "hasAccessToSystems"},
     "roles": {"name"},
     "authorities": {
         "holder",
@@ -122,6 +125,7 @@ SOURCE_WINS: dict[str, set[str]] = {
 CADENCE_DAYS: dict[str, int] = {
     "authorities": 90,
     "co-approvals": 90,
+    "access-exceptions": 90,
     "people": 180,
     "roles": 180,
     "ai-use-cases": 365,

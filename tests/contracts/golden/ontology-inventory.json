@@ -73,6 +73,43 @@
         "vmo:AIUseCase"
       ]
     },
+    "vms:AccessExceptionShape": {
+      "closed": "false",
+      "properties": [
+        {
+          "class": "vmo:Role",
+          "maxCount": "1",
+          "path": "vmo:exceptionApprovedBy"
+        },
+        {
+          "class": "vmo:System",
+          "maxCount": "1",
+          "minCount": "1",
+          "path": "vmo:exceptionSystem"
+        },
+        {
+          "datatype": "xsd:date",
+          "maxCount": "1",
+          "path": "vmo:exceptionUntil"
+        },
+        {
+          "datatype": "xsd:string",
+          "maxCount": "1",
+          "minCount": "1",
+          "path": "vmo:exceptionReason"
+        },
+        {
+          "maxCount": "1",
+          "minCount": "1",
+          "path": "^vmo:hasAccessException"
+        }
+      ],
+      "severity": "",
+      "sparqlRules": 0,
+      "target": [
+        "vmo:AccessException"
+      ]
+    },
     "vms:ActionShape": {
       "closed": "false",
       "properties": [
@@ -465,6 +502,10 @@
       "closed": "true",
       "properties": [
         {
+          "class": "vmo:AccessException",
+          "path": "vmo:hasAccessException"
+        },
+        {
           "class": "vmo:Action",
           "path": "vmo:performs"
         },
@@ -479,6 +520,10 @@
         {
           "class": "vmo:Role",
           "path": "vmo:fills"
+        },
+        {
+          "class": "vmo:System",
+          "path": "vmo:hasAccessTo"
         },
         {
           "datatype": "xsd:string",
@@ -564,6 +609,10 @@
     "vms:RoleShape": {
       "closed": "false",
       "properties": [
+        {
+          "class": "vmo:System",
+          "path": "vmo:needsAccessTo"
+        },
         {
           "minCount": "1",
           "path": "^vmo:fills",
@@ -880,6 +929,7 @@
         "prov:SoftwareAgent"
       ],
       "vmo:AIUseCase": [],
+      "vmo:AccessException": [],
       "vmo:Action": [],
       "vmo:BusinessCapability": [],
       "vmo:CoApproval": [],
@@ -1251,6 +1301,42 @@
           "xsd:string"
         ]
       },
+      "vmo:exceptionApprovedBy": {
+        "domain": [
+          "vmo:AccessException"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "vmo:Role"
+        ]
+      },
+      "vmo:exceptionReason": {
+        "domain": [
+          "vmo:AccessException"
+        ],
+        "kind": "owl:DatatypeProperty",
+        "range": [
+          "xsd:string"
+        ]
+      },
+      "vmo:exceptionSystem": {
+        "domain": [
+          "vmo:AccessException"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "vmo:System"
+        ]
+      },
+      "vmo:exceptionUntil": {
+        "domain": [
+          "vmo:AccessException"
+        ],
+        "kind": "owl:DatatypeProperty",
+        "range": [
+          "xsd:date"
+        ]
+      },
       "vmo:feeds": {
         "domain": [
           "vmo:DataProduct"
@@ -1267,6 +1353,24 @@
         "kind": "owl:ObjectProperty",
         "range": [
           "vmo:Role"
+        ]
+      },
+      "vmo:hasAccessException": {
+        "domain": [
+          "vmo:Person"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "vmo:AccessException"
+        ]
+      },
+      "vmo:hasAccessTo": {
+        "domain": [
+          "vmo:Person"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "vmo:System"
         ]
       },
       "vmo:hasImpact": {
@@ -1429,6 +1533,15 @@
         "domain": [],
         "kind": "owl:ObjectProperty",
         "range": []
+      },
+      "vmo:needsAccessTo": {
+        "domain": [
+          "vmo:Role"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "vmo:System"
+        ]
       },
       "vmo:objectiveLevel": {
         "domain": [
