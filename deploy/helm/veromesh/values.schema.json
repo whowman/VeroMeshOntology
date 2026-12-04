@@ -220,6 +220,7 @@
           }
         },
         "schedule": {"type": "string", "minLength": 9},
+        "suspend": {"type": "boolean"},
         "keep": {"type": "integer", "minimum": 1, "maximum": 3650},
         "graphFrom": {"type": "string", "enum": ["writer", "replicas"]},
         "encryption": {
