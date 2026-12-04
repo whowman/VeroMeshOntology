@@ -35,6 +35,7 @@ from . import (
     coverage,
     decide,
     decisions,
+    documents,
     domains,
     entities,
     fidelity,
@@ -994,7 +995,7 @@ def create_app(
             raise HTTPException(404, f"No person {pid}.")
         return got
 
-    @app.post("/api/v1/import/standards", dependencies=need(auth.STEWARD_OR_CONNECTOR), tags=["standards"])
+    @app.post("/api/v1/import/standards", dependencies=need(auth.CONNECTOR), tags=["standards"])
     async def import_standards(
         request: Request,
         s: Svc,
@@ -1009,7 +1010,8 @@ def create_app(
         Individuals of the meta-model's classes, or of the organization's own classes declared
         subclasses or equivalents of them, become entities; a SKOS concept scheme becomes a
         hierarchy of ``skosAs`` (capabilities, objectives or processes). What fits no type is
-        reported, not loaded, for a steward to place.
+        reported, not loaded, for a steward to place. Uploads are for administrators (and connectors:
+        a scheduled job loading the organization's own files).
 
         ``preview=true`` only reports. Otherwise a changeset is opened (merge) with the items, to
         validate and commit as usual (``/api/v1/changesets/{id}/validate``, ``/commit``): every
@@ -1040,6 +1042,83 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         changesets.add_items(s.store, cs["id"], got["items"])
+        out["changeset"] = cs["id"]
+        out["next"] = f"Validate and commit: /api/v1/changesets/{cs['id']}/validate, then /commit."
+        return out
+
+    @app.post("/api/v1/import/documents", dependencies=need(auth.CONNECTOR), tags=["standards"])
+    async def import_documents(
+        request: Request,
+        s: Svc,
+        source: str,
+        filename: str,
+        preview: bool = False,
+        minFit: Annotated[float, Query(ge=0, le=1)] = documents.MIN_FIT,
+        only: str | None = None,
+    ) -> dict:
+        """Read a document (the body; ``filename`` says what kind: .xlsx, .csv, .docx, .md or
+        .txt) for candidate facts: its tables and its "Field: value" blocks, each placed against
+        the model's types and given a fit from 0 to 1 with notes (fields not recognized,
+        references that name nothing in the model, values outside a field's list, missing
+        required fields, and whether it updates an entity already held). Blocks that fit no type
+        are listed.
+
+        ``preview=true`` only reports. Otherwise the candidates with a fit of at least
+        ``minFit`` (or those listed in ``only``, as positions in the preview) are a changeset of
+        ``source``, registered in the ``document`` category: below every system of record and the
+        workbook, and like any source's facts waiting for their owners' attestation. Uploads are
+        for administrators (and connectors)."""
+        data = await request.body()
+        if not data:
+            raise HTTPException(422, "Send the document as the request body.")
+        try:
+            blocks = documents.read(filename, data)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except Exception as exc:  # noqa: BLE001 - a damaged file is the sender's to fix
+            raise HTTPException(422, f"That file could not be read: {str(exc)[:200]}") from exc
+        resolved, _ = prov._current(s.store)
+        got = documents.assess(blocks, resolved)
+        out = {"blocks": len(blocks), **got}
+        if preview:
+            return out
+        if only:
+            try:
+                picks = sorted({int(x) for x in only.split(",") if x.strip()})
+            except ValueError as exc:
+                raise HTTPException(422, "only is a list of positions, e.g. 0,2,5.") from exc
+            chosen = [got["candidates"][i] for i in picks if 0 <= i < len(got["candidates"])]
+        else:
+            chosen = [c for c in got["candidates"] if c["fit"] >= minFit]
+        if not chosen:
+            out["loaded"] = 0
+            return out
+        # A source that holds anything already (registered or not) keeps its category: documents
+        # get a source of their own, so they never rank as a system of record or the workbook.
+        held = {x["source"]: x["category"] for x in changesets.list_sources(s.store)}
+        cats = {**held, **prov.categories(s.store)}
+        if source in cats and cats[source] != "document":
+            raise HTTPException(
+                422, f"{source} is a {cats[source]} source; give documents a source of their own."
+            )
+        try:
+            if source not in cats:
+                prov.register_source(s.store, source, "document", description=f"Documents, first {filename}")
+            cs = changesets.create(
+                s.store,
+                source=source,
+                mode="merge",
+                kind="api",
+                description=f"Document: {filename}",
+                file=filename,
+                connector="documents",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        changesets.add_items(
+            s.store, cs["id"], [{"type": c["type"], "op": "upsert", "entity": c["entity"]} for c in chosen]
+        )
+        out["loaded"] = len(chosen)
         out["changeset"] = cs["id"]
         out["next"] = f"Validate and commit: /api/v1/changesets/{cs['id']}/validate, then /commit."
         return out

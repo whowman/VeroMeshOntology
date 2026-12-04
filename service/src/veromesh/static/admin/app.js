@@ -718,6 +718,237 @@ async function showConfidence() {
   } catch (e) { say(e.message, "error"); }
 }
 
+// Import: an ontology, vocabulary or capability map in OWL 2 / RDF or SKOS, previewed, loaded as a
+// changeset, checked, then committed. Uploads are for administrators.
+
+const imp = { changeset: null };
+const FORMAT_OF = { ttl: "turtle", jsonld: "jsonld", json: "jsonld", rdf: "xml", owl: "xml", xml: "xml", nt: "nt" };
+
+function importFormat(file) {
+  if ($("#imp-format").value) return $("#imp-format").value;
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  return FORMAT_OF[ext] || "turtle";
+}
+
+async function importSend(preview) {
+  const file = $("#imp-file").files[0];
+  if (!file) throw new Error("Choose a file.");
+  const source = $("#imp-source").value.trim();
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(source)) throw new Error("The source name is lowercase letters, digits and hyphens.");
+  const q = new URLSearchParams({ source, format: importFormat(file) });
+  if ($("#imp-skos").value) q.set("skosAs", $("#imp-skos").value);
+  if (preview) q.set("preview", "true");
+  const headers = { "Content-Type": "text/plain" };
+  const t = token();
+  if (t) headers.Authorization = "Bearer " + t;
+  const r = await fetch(`/api/v1/import/standards?${q}`, { method: "POST", headers, body: await file.text() });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((data && typeof data.detail === "string" && data.detail) || `${r.status} ${r.statusText}`);
+  return data;
+}
+
+function importReport(got, check) {
+  const box = $("#imp-report");
+  const parts = [];
+  const tiles = el("div", "tiles");
+  const tile = (label, value, detail, help) => {
+    const t = el("div", "tile");
+    t.title = help;
+    t.append(el("div", "label", label), el("div", "value", value), el("div", "detail", detail));
+    return t;
+  };
+  const mapped = Object.entries(got.mapped || {});
+  tiles.append(
+    tile("Read", num(got.triples), "statements in the file", "How many RDF statements (triples) the file holds."),
+    tile("Fit the model", num(got.items), mapped.map(([t, n]) => `${num(n)} ${t}`).join(" · ") || "nothing", "Entities that fit the model's types, by type."),
+    tile("Do not fit", num((got.unmapped.classes || []).length + (got.unmapped.properties || []).length), `${num((got.unmapped.classes || []).length)} classes · ${num((got.unmapped.properties || []).length)} properties · ${num(got.unmapped.concepts || 0)} concepts`, "Not loaded: listed below for a steward to place."),
+  );
+  parts.push(tiles);
+  const theirs = Object.entries(got.classesMapped || {});
+  if (theirs.length) {
+    parts.push(el("h2", "section", "The organization's classes, read as the model's types"));
+    const ul = el("ul");
+    for (const [iri, t] of theirs) ul.append(el("li", null, `${iri} → ${t}`));
+    parts.push(ul);
+  }
+  if (check) {
+    parts.push(el("h2", "section", "Checked against the whole model"));
+    const s = check.summary || {};
+    parts.push(el("p", check.valid ? "meta" : "message error",
+      check.valid
+        ? `Ready to commit: ${num(s.upserts)} to add or update; ${num(s.warnings)} warnings (shown below), no errors.`
+        : `Not ready: ${num(s.errors)} errors and ${num(s.violations)} rule violations to put right in the file first.`));
+    const rows = [...(check.errors || []), ...(check.violations || []), ...(check.warnings || [])].slice(0, 200);
+    if (rows.length) {
+      const table = el("table");
+      const head = el("tr");
+      for (const h of ["Type", "ID", "Severity", "What"]) head.append(el("th", null, h));
+      table.append(head);
+      for (const w of rows) {
+        const tr = el("tr");
+        tr.append(el("td", null, w.type || ""), el("td", null, w.id || ""), el("td", null, w.severity || "Error"), el("td", null, w.message || w.detail || ""));
+        table.append(tr);
+      }
+      parts.push(table);
+    }
+  } else if (got.preview && got.preview.length) {
+    parts.push(el("h2", "section", `What would come in${got.items > got.preview.length ? ` (the first ${got.preview.length} of ${num(got.items)})` : ""}`));
+    const table = el("table");
+    const head = el("tr");
+    for (const h of ["Type", "ID", "Name"]) head.append(el("th", null, h));
+    table.append(head);
+    for (const it of got.preview) {
+      const tr = el("tr");
+      tr.append(el("td", null, it.type), el("td", null, it.entity.id || "(generated)"), el("td", null, it.entity.name || ""));
+      table.append(tr);
+    }
+    parts.push(table);
+  }
+  const un = got.unmapped || {};
+  if ((un.classes || []).length || (un.properties || []).length || un.concepts) {
+    parts.push(el("h2", "section", "Not loaded: for a steward to place"));
+    if (un.concepts) parts.push(el("p", "meta", `${num(un.concepts)} SKOS concepts${(un.schemes || []).length ? ` in ${un.schemes.join(", ")}` : ""}: choose what they are under "SKOS concepts are" to load them.`));
+    const table = el("table");
+    const head = el("tr");
+    for (const h of ["Kind", "IRI", "Count"]) head.append(el("th", null, h));
+    table.append(head);
+    for (const c of un.classes || []) {
+      const tr = el("tr");
+      tr.append(el("td", null, "Class"), el("td", null, c.label ? `${c.label} (${c.iri})` : c.iri), el("td", null, `${num(c.individuals)} individuals`));
+      table.append(tr);
+    }
+    for (const p of un.properties || []) {
+      const tr = el("tr");
+      tr.append(el("td", null, "Property"), el("td", null, p.iri), el("td", null, `${num(p.uses)} uses`));
+      table.append(tr);
+    }
+    if (table.children.length > 1) parts.push(table);
+  }
+  box.replaceChildren(...parts);
+}
+
+// Documents: read for candidate facts, each with its fit; the ticked ones are proposed as the
+// document source's claims (issue #147).
+
+const doc = { changeset: null, candidates: [] };
+
+async function documentSend(params) {
+  const file = $("#doc-file").files[0];
+  if (!file) throw new Error("Choose a file.");
+  const source = $("#doc-source").value.trim();
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(source)) throw new Error("The source name is lowercase letters, digits and hyphens.");
+  const q = new URLSearchParams({ source, filename: file.name, ...params });
+  const headers = { "Content-Type": "application/octet-stream" };
+  const t = token();
+  if (t) headers.Authorization = "Bearer " + t;
+  const r = await fetch(`/api/v1/import/documents?${q}`, { method: "POST", headers, body: await file.arrayBuffer() });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((data && typeof data.detail === "string" && data.detail) || `${r.status} ${r.statusText}`);
+  return data;
+}
+
+function documentReport(got) {
+  const box = $("#doc-report");
+  doc.candidates = got.candidates;
+  const parts = [el("p", "meta", `${count(got.candidates.length, "candidate fact", "candidate facts")} in ${count(got.blocks, "block", "blocks")} (tables and "Field: value" groups). Those with a fit of 50 or more are ticked.`)];
+  if (got.candidates.length) {
+    const table = el("table");
+    const head = el("tr");
+    for (const [h, help] of [["", "Tick to propose it"], ["Type", "The model's type it was read as"], ["Name", "Its name, from the document"], ["Fit", "0 to 100: how surely it is that type, and how much of it the model recognized"], ["In the model", "New, or the entity it updates (matched by name or ID)"], ["Where", "Where in the document it was found"], ["Notes", "What did not match: unknown headings, names that are nothing in the model, values outside a field's list"]]) {
+      const th = el("th", null, h);
+      th.title = help;
+      head.append(th);
+    }
+    table.append(head);
+    got.candidates.forEach((c, i) => {
+      const tr = el("tr");
+      const cb = el("input");
+      cb.type = "checkbox";
+      cb.checked = c.fit >= 0.5;
+      cb.dataset.i = String(i);
+      const td = el("td");
+      td.append(cb);
+      tr.append(td, el("td", null, c.type), el("td", null, c.entity.name), el("td", null, String(Math.round(c.fit * 100))), el("td", null, c.status), el("td", null, c.where), el("td", null, c.notes.join("; ")));
+      table.append(tr);
+    });
+    parts.push(table);
+  }
+  if ((got.unplaced || []).length) {
+    parts.push(el("h2", "section", "Not placed: no type fits"));
+    const ul = el("ul");
+    for (const u of got.unplaced) ul.append(el("li", null, `${u.where}${u.title ? ` (${u.title})` : ""}: ${u.headings.join(", ")}`));
+    parts.push(ul);
+  }
+  box.replaceChildren(...parts);
+  $("#doc-load").hidden = !got.candidates.length;
+  $("#doc-commit").hidden = true;
+}
+
+function wireDocuments() {
+  $("#doc-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try { documentReport(await documentSend({ preview: "true" })); say("Read only: nothing was loaded.", "ok"); }
+    catch (e) { say(e.message, "error"); }
+  });
+  $("#doc-load").addEventListener("click", async () => {
+    const picks = [...document.querySelectorAll("#doc-report input[type=checkbox]:checked")].map((x) => x.dataset.i);
+    if (!picks.length) { say("Tick at least one candidate.", "error"); return; }
+    try {
+      const got = await documentSend({ only: picks.join(",") });
+      doc.changeset = got.changeset;
+      const check = await api(`/api/v1/changesets/${encodeURIComponent(got.changeset)}/validate`, { method: "POST" });
+      const s = check.summary || {};
+      $("#doc-commit").hidden = !check.valid;
+      say(check.valid
+        ? `Loaded ${num(got.loaded)} and checked: ${num(s.warnings)} warnings, no errors. Commit to propose them.`
+        : `Loaded, but the check found ${num(s.errors + s.violations)} errors: ${[...(check.errors || []), ...(check.violations || [])].slice(0, 3).map((x) => x.message).join("; ")}`, check.valid ? "ok" : "error");
+    } catch (e) { say(e.message, "error"); }
+  });
+  $("#doc-commit").addEventListener("click", async () => {
+    if (!doc.changeset) return;
+    try {
+      const r = await api(`/api/v1/changesets/${encodeURIComponent(doc.changeset)}/commit`, { method: "POST" });
+      $("#doc-commit").hidden = true;
+      doc.changeset = null;
+      say(`Proposed: ${num((r.summary || {}).upserts)} facts from ${r.source}. They wait for their owners' attestation (steward screen, Facts to confirm).`, "ok");
+    } catch (e) { say(e.message, "error"); }
+  });
+}
+
+function wireImport() {
+  $("#imp-file").addEventListener("change", () => {
+    const f = $("#imp-file").files[0];
+    if (f && !$("#imp-source").value) $("#imp-source").value = f.name.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 63);
+    imp.changeset = null;
+    $("#imp-commit").hidden = true;
+  });
+  $("#imp-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try { importReport(await importSend(true)); $("#imp-commit").hidden = true; say("Preview only: nothing was loaded.", "ok"); }
+    catch (e) { say(e.message, "error"); }
+  });
+  $("#imp-load").addEventListener("click", async () => {
+    try {
+      const got = await importSend(false);
+      if (!got.changeset) { importReport(got); say("Nothing in the file fits the model's types, so nothing was loaded.", "error"); return; }
+      imp.changeset = got.changeset;
+      const check = await api(`/api/v1/changesets/${encodeURIComponent(got.changeset)}/validate`, { method: "POST" });
+      importReport(got, check);
+      $("#imp-commit").hidden = !check.valid;
+      say(check.valid ? "Loaded and checked. Commit to put it in the model." : "Loaded, but the check found errors: nothing will be committed.", check.valid ? "ok" : "error");
+    } catch (e) { say(e.message, "error"); }
+  });
+  $("#imp-commit").addEventListener("click", async () => {
+    if (!imp.changeset) return;
+    try {
+      const r = await api(`/api/v1/changesets/${encodeURIComponent(imp.changeset)}/commit`, { method: "POST" });
+      $("#imp-commit").hidden = true;
+      imp.changeset = null;
+      say(`Committed: ${num((r.summary || {}).upserts)} entities from ${r.source}. Their facts wait for their owners' attestation (steward screen, Facts to confirm).`, "ok");
+    } catch (e) { say(e.message, "error"); }
+  });
+}
+
 function wireConfidence() {
   $("#confidence-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -759,7 +990,7 @@ function wirePalette() {
 
 // ------------------------------------------------------------------ tabs and start
 
-const SHOW = { licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, lineage: showLineage, governance: showGovernance, mapcolours: () => { showPalette(); showImportance(); showConfidence(); } };
+const SHOW = { licence: showLicence, usage: showUsage, notices: showNotices, gateway: showGateway, lineage: showLineage, governance: showGovernance, import: () => {}, mapcolours: () => { showPalette(); showImportance(); showConfidence(); } };
 
 function openTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
@@ -795,6 +1026,8 @@ async function start() {
     wirePalette();
     wireImportance();
     wireConfidence();
+    wireImport();
+    wireDocuments();
     licenceBanner();
     openTab(SHOW[location.hash.slice(1)] ? location.hash.slice(1) : "licence");
   } catch (e) {

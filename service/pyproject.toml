@@ -23,6 +23,8 @@ dependencies = [
     "pg8000>=1.31,<2",          # BSD-3-Clause (scramp: MIT-0); the decision log. Not psycopg: LGPL needs review
     "tzdata>=2024.1",           # Apache-2.0; time zones for VEROMESH_TIME_ZONE where the image has none
     "numpy>=1.26",              # BSD-3-Clause; the Model map's galaxy layout (galaxy.py)
+    "openpyxl>=3.1,<4",         # MIT; reading workbooks for candidate facts (documents.py)
+    "python-docx>=1.1,<2",      # MIT; reading Word documents for candidate facts (documents.py)
 ]
 
 [project.scripts]
