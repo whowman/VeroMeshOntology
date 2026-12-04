@@ -389,7 +389,7 @@ PALETTE_SETTING = "graph-palette"
 # each type also has its own shape, so types sharing a colour stay apart. Administrators can
 # set any colour (Administration > Model map).
 DEFAULT_PALETTE = {
-    # Fifteen types from VeroMesh's five hues: each family keeps its hue (people teal, operations
+    # Seventeen types from VeroMesh's five hues: each family keeps its hue (people teal, operations
     # deep teal, AI purple, data amber, systems grey, governance red, strategy light) and its
     # members differ in lightness, so no two types are closer than about 16 (CIE76) apart.
     "types": {
@@ -402,6 +402,8 @@ DEFAULT_PALETTE = {
         "ai-use-cases": "#B7B1F6",
         "data-products": "#E8A84A",
         "data-elements": "#F5D9A8",
+        "data-contracts": "#A86A1C",
+        "contract-fields": "#6B4A14",
         "systems": "#8B90A0",
         "system-instances": "#555A6A",
         "policies": "#E8604A",
@@ -433,6 +435,8 @@ SHAPES = {
     "ai-use-cases": "vee",
     "data-products": "barrel",
     "data-elements": "ellipse",
+    "data-contracts": "tag",
+    "contract-fields": "round-diamond",
     "systems": "rectangle",
     "system-instances": "cut-rectangle",
 }

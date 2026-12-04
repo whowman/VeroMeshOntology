@@ -37,7 +37,7 @@ PACKS = [
     (
         "Systems and data",
         "where the work and its data live: usually from IT and the data office",
-        ["systems", "data-products", "data-elements", "column-bindings"],
+        ["systems", "data-products", "data-elements", "column-bindings", "data-contracts", "contract-fields"],
     ),
 ]
 KINDS = {

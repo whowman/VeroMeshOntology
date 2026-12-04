@@ -46,6 +46,12 @@ Worked out from the model:
 - ``undeclared-flow`` (medium), ``declared-flow-not-observed`` (info) and
   ``flow-with-retired-system`` (medium): where the system-to-system flows lineage shows and
   those declared differ (flows.py). To the sending system's owner.
+- ``access-beyond-role`` (medium): access to a system beyond the roles a person fills, with
+  no current access exception (access.py). To the system's business owner.
+- ``contract-less-sensitive`` (high), ``contract-element-not-in-product`` (medium) and
+  ``contract-field-unbound`` (info): a data contract's field classified below the data
+  element it carries, carrying an element its data product does not list, or bound to no
+  element (contracts.py). To the contract's owner, else the data product's.
 """
 
 from __future__ import annotations
@@ -492,6 +498,26 @@ def _compute(store: RDFStore) -> list[dict]:
             owner_role=(sysr.values.get("businessOwner") if sysr else None),
             about={"system": x["system"], "expired": expired},
             key=(x["system"],),
+        )
+
+    # Data contracts whose fields do not match the model (contracts.py): for the product's owner.
+    from . import contracts as CT
+
+    texts = {
+        "contract-field-unbound": "{fieldName} in {contract} is bound to no business data element, so a change to it cannot be traced to what depends on it.",
+        "contract-element-not-in-product": "{fieldName} in {contract} carries {element}, which its data product {dataProduct} does not list as an element it contains.",
+        "contract-less-sensitive": "{fieldName} in {contract} is classified {classified}, but carries {element}, which is {elementSensitivity}: consumers may handle it with too little care.",
+    }
+    for p in CT.problems(resolved):
+        claim = (resolved[("contract-fields", p["field"])].winners or {}).get("field")
+        add(
+            p["kind"],
+            p["severity"],
+            {"type": "contract-fields", "id": p["field"]},
+            texts[p["kind"]].format(**{k: (v if v is not None else "?") for k, v in p.items()}),
+            source=claim.source if claim else None,
+            owner_role=p["ownerRole"],
+            about={k: p.get(k) for k in ("dataProduct", "element", "classified", "elementSensitivity")},
         )
 
     from . import matching as MA

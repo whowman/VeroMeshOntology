@@ -915,6 +915,75 @@ function wireDocuments() {
   });
 }
 
+// ------------------------------------------------------------------ data contracts (ODCS)
+
+const odcs = { changeset: null };
+
+async function odcsSend(preview) {
+  const file = $("#odcs-file").files[0];
+  if (!file) throw new Error("Choose a contract file.");
+  const source = $("#odcs-source").value.trim();
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(source)) throw new Error("The source name is lowercase letters, digits and hyphens.");
+  const q = new URLSearchParams({ source });
+  if (preview) q.set("preview", "true");
+  const dp = $("#odcs-product").value.trim();
+  if (dp) q.set("dataProduct", dp);
+  const headers = { "Content-Type": "application/yaml" };
+  const t = token();
+  if (t) headers.Authorization = "Bearer " + t;
+  const r = await fetch(`/api/v1/import/contracts?${q}`, { method: "POST", headers, body: await file.arrayBuffer() });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((data && typeof data.detail === "string" && data.detail) || `${r.status} ${r.statusText}`);
+  return data;
+}
+
+function odcsReport(got) {
+  const c = got.contract;
+  const head = el("p", null, `${c.name}${c.version ? ` ${c.version}` : ""}${c.status ? ` (${c.status})` : ""}, for data product ${c.dataProduct}: ${num(got.fields.length)} fields, ${num(got.bound)} bound to a data element, ${num(got.unbound)} not.`);
+  const t = el("table", "importance-table");
+  const hr = el("tr");
+  for (const h of ["Field", "Data element", "Bound by", "Problems"]) hr.append(el("th", null, h));
+  t.append(hr);
+  for (const f of got.fields) {
+    const tr = el("tr");
+    tr.append(el("td", null, f.field), el("td", null, f.dataElement || "…"), el("td", "meta", f.boundBy || ""));
+    const p = el("td", f.problems.length ? "value warn" : "value ok", f.problems.length ? f.problems.join("; ") : "none");
+    tr.append(p);
+    t.append(tr);
+  }
+  const parts = [head, t];
+  for (const n of got.notes || []) parts.push(el("p", "meta", n));
+  $("#odcs-report").replaceChildren(...parts);
+}
+
+function wireContracts() {
+  $("#odcs-file").addEventListener("change", () => { odcs.changeset = null; $("#odcs-commit").hidden = true; });
+  $("#odcs-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try { odcsReport(await odcsSend(true)); $("#odcs-commit").hidden = true; say("Preview only: nothing was loaded.", "ok"); }
+    catch (e) { say(e.message, "error"); }
+  });
+  $("#odcs-load").addEventListener("click", async () => {
+    try {
+      const got = await odcsSend(false);
+      odcsReport(got);
+      odcs.changeset = got.changeset;
+      const check = await api(`/api/v1/changesets/${encodeURIComponent(got.changeset)}/validate`, { method: "POST" });
+      $("#odcs-commit").hidden = !check.valid;
+      say(check.valid ? "Loaded and checked. Commit to put it in the model." : `Loaded, but the check found errors: ${[...(check.errors || []), ...(check.violations || [])].slice(0, 3).map((x) => x.message).join("; ")}`, check.valid ? "ok" : "error");
+    } catch (e) { say(e.message, "error"); }
+  });
+  $("#odcs-commit").addEventListener("click", async () => {
+    if (!odcs.changeset) return;
+    try {
+      const r = await api(`/api/v1/changesets/${encodeURIComponent(odcs.changeset)}/commit`, { method: "POST" });
+      $("#odcs-commit").hidden = true;
+      odcs.changeset = null;
+      say(`Committed: ${num((r.summary || {}).upserts)} entities from ${r.source}. Problems are findings for the data product's owner.`, "ok");
+    } catch (e) { say(e.message, "error"); }
+  });
+}
+
 function wireImport() {
   $("#imp-file").addEventListener("change", () => {
     const f = $("#imp-file").files[0];
@@ -1028,6 +1097,7 @@ async function start() {
     wireConfidence();
     wireImport();
     wireDocuments();
+    wireContracts();
     licenceBanner();
     openTab(SHOW[location.hash.slice(1)] ? location.hash.slice(1) : "licence");
   } catch (e) {

@@ -87,6 +87,9 @@ RANKING: dict[str, list[str]] = {
     "capabilities": ["ea", "governance", "spreadsheet"],
     # The HR suite's goals (Workday Talent) keep the objective cascade.
     "objectives": ["hr", "governance", "spreadsheet"],
+    # Data contracts come from the catalog or the contract repository (ODCS documents).
+    "data-contracts": ["catalog", "spreadsheet"],
+    "contract-fields": ["catalog", "spreadsheet"],
 }
 DEFAULT_RANKING = ["spreadsheet"]
 
@@ -110,6 +113,10 @@ SOURCE_WINS: dict[str, set[str]] = {
     "systems": {"name", "cmdbId", "lifecycle"},
     "system-instances": {"name", "instanceOf", "cmdbId", "lifecycle"},
     # The board decides; a steward can dispute, not overrule.
+    # The contract document is the record of what it promises; a steward may bind a field to
+    # another data element, and that correction wins.
+    "data-contracts": {"name", "dataProduct", "version", "status", "odcsId"},
+    "contract-fields": {"dataContract", "field", "logicalType", "required"},
     "ai-use-cases": {
         "approvedBy",
         "status",

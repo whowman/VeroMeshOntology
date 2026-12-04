@@ -220,6 +220,84 @@
         "vmo:ColumnBinding"
       ]
     },
+    "vms:ContractFieldShape": {
+      "closed": "false",
+      "properties": [
+        {
+          "class": "vmo:DataElement",
+          "maxCount": "1",
+          "path": "vmo:carriesElement"
+        },
+        {
+          "datatype": "xsd:boolean",
+          "maxCount": "1",
+          "path": "vmo:fieldRequired"
+        },
+        {
+          "datatype": "xsd:string",
+          "maxCount": "1",
+          "minCount": "1",
+          "path": "vmo:fieldName"
+        },
+        {
+          "maxCount": "1",
+          "minCount": "1",
+          "path": "^vmo:hasContractField"
+        },
+        {
+          "maxCount": "1",
+          "path": "vmo:fieldClassification"
+        },
+        {
+          "maxCount": "1",
+          "path": "vmo:logicalType"
+        }
+      ],
+      "severity": "",
+      "sparqlRules": 0,
+      "target": [
+        "vmo:ContractField"
+      ]
+    },
+    "vms:DataContractShape": {
+      "closed": "false",
+      "properties": [
+        {
+          "class": "vmo:DataProduct",
+          "maxCount": "1",
+          "minCount": "1",
+          "path": "vmo:contractFor"
+        },
+        {
+          "class": "vmo:Role",
+          "maxCount": "1",
+          "path": "vmo:ownedBy"
+        },
+        {
+          "datatype": "xsd:string",
+          "maxCount": "1",
+          "path": "vmo:contractVersion"
+        },
+        {
+          "datatype": "xsd:string",
+          "maxCount": "1",
+          "path": "vmo:odcsId"
+        },
+        {
+          "maxCount": "1",
+          "path": "vmo:contractStatus"
+        },
+        {
+          "minCount": "1",
+          "path": "rdfs:label"
+        }
+      ],
+      "severity": "",
+      "sparqlRules": 0,
+      "target": [
+        "vmo:DataContract"
+      ]
+    },
     "vms:DataElementShape": {
       "closed": "false",
       "properties": [
@@ -934,6 +1012,8 @@
       "vmo:BusinessCapability": [],
       "vmo:CoApproval": [],
       "vmo:ColumnBinding": [],
+      "vmo:ContractField": [],
+      "vmo:DataContract": [],
       "vmo:DataElement": [],
       "vmo:DataProduct": [
         "dcat:Resource"
@@ -1098,6 +1178,15 @@
         "kind": "owl:ObjectProperty",
         "range": []
       },
+      "vmo:carriesElement": {
+        "domain": [
+          "vmo:ContractField"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "vmo:DataElement"
+        ]
+      },
       "vmo:catalogPlatform": {
         "domain": [
           "(vmo:System or vmo:SystemInstance)"
@@ -1193,6 +1282,33 @@
         "kind": "owl:ObjectProperty",
         "range": [
           "vmo:DataElement"
+        ]
+      },
+      "vmo:contractFor": {
+        "domain": [
+          "vmo:DataContract"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "vmo:DataProduct"
+        ]
+      },
+      "vmo:contractStatus": {
+        "domain": [
+          "vmo:DataContract"
+        ],
+        "kind": "owl:DatatypeProperty",
+        "range": [
+          "xsd:string"
+        ]
+      },
+      "vmo:contractVersion": {
+        "domain": [
+          "vmo:DataContract"
+        ],
+        "kind": "owl:DatatypeProperty",
+        "range": [
+          "xsd:string"
         ]
       },
       "vmo:costCentre": {
@@ -1346,6 +1462,33 @@
           "vmo:DataProduct"
         ]
       },
+      "vmo:fieldClassification": {
+        "domain": [
+          "vmo:ContractField"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "skos:Concept"
+        ]
+      },
+      "vmo:fieldName": {
+        "domain": [
+          "vmo:ContractField"
+        ],
+        "kind": "owl:DatatypeProperty",
+        "range": [
+          "xsd:string"
+        ]
+      },
+      "vmo:fieldRequired": {
+        "domain": [
+          "vmo:ContractField"
+        ],
+        "kind": "owl:DatatypeProperty",
+        "range": [
+          "xsd:boolean"
+        ]
+      },
       "vmo:fills": {
         "domain": [
           "vmo:Person"
@@ -1371,6 +1514,15 @@
         "kind": "owl:ObjectProperty",
         "range": [
           "vmo:System"
+        ]
+      },
+      "vmo:hasContractField": {
+        "domain": [
+          "vmo:DataContract"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "vmo:ContractField"
         ]
       },
       "vmo:hasImpact": {
@@ -1493,6 +1645,15 @@
           "vmo:System"
         ]
       },
+      "vmo:logicalType": {
+        "domain": [
+          "vmo:ContractField"
+        ],
+        "kind": "owl:DatatypeProperty",
+        "range": [
+          "xsd:string"
+        ]
+      },
       "vmo:materialityThreshold": {
         "domain": [
           "vmo:Impact"
@@ -1552,9 +1713,18 @@
           "xsd:string"
         ]
       },
+      "vmo:odcsId": {
+        "domain": [
+          "vmo:DataContract"
+        ],
+        "kind": "owl:DatatypeProperty",
+        "range": [
+          "xsd:string"
+        ]
+      },
       "vmo:ownedBy": {
         "domain": [
-          "(vmo:BusinessCapability or vmo:DataElement or vmo:DataProduct or vmo:KPI or vmo:Policy or vmo:Process or vmo:System)"
+          "(vmo:BusinessCapability or vmo:DataContract or vmo:DataElement or vmo:DataProduct or vmo:KPI or vmo:Policy or vmo:Process or vmo:System)"
         ],
         "kind": "owl:ObjectProperty",
         "range": [

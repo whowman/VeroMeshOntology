@@ -355,6 +355,33 @@ vms:AccessExceptionShape
     sh:property [ sh:path [ sh:inversePath vmo:hasAccessException ] ; sh:minCount 1 ; sh:maxCount 1 ;
                   sh:message "An access exception belongs to exactly one person." ] .
 
+vms:DataContractShape
+    a sh:NodeShape ;
+    sh:targetClass vmo:DataContract ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:message "A data contract needs a name." ] ;
+    sh:property [ sh:path vmo:contractFor ; sh:class vmo:DataProduct ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "A data contract is for exactly one data product." ] ;
+    sh:property [ sh:path vmo:contractVersion ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path vmo:contractStatus ; sh:maxCount 1 ;
+                  sh:in ( "proposed" "draft" "active" "deprecated" "retired" ) ;
+                  sh:message "Contract status is one of: proposed, draft, active, deprecated, retired." ] ;
+    sh:property [ sh:path vmo:odcsId ; sh:datatype xsd:string ; sh:maxCount 1 ] ;
+    sh:property [ sh:path vmo:ownedBy ; sh:class vmo:Role ; sh:maxCount 1 ] .
+
+vms:ContractFieldShape
+    a sh:NodeShape ;
+    sh:targetClass vmo:ContractField ;
+    sh:property [ sh:path vmo:fieldName ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "A contract field needs its name." ] ;
+    sh:property [ sh:path vmo:carriesElement ; sh:class vmo:DataElement ; sh:maxCount 1 ] ;
+    sh:property [ sh:path vmo:logicalType ; sh:maxCount 1 ;
+                  sh:in ( "string" "number" "integer" "date" "timestamp" "time" "boolean" "object" "array" ) ;
+                  sh:message "Logical type is one of the Open Data Contract Standard's: string, number, integer, date, timestamp, time, boolean, object, array." ] ;
+    sh:property [ sh:path vmo:fieldRequired ; sh:datatype xsd:boolean ; sh:maxCount 1 ] ;
+    sh:property [ sh:path vmo:fieldClassification ; sh:maxCount 1 ; sh:in ( vmo:Public vmo:Internal vmo:Confidential vmo:Restricted ) ] ;
+    sh:property [ sh:path [ sh:inversePath vmo:hasContractField ] ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:message "A contract field belongs to exactly one data contract." ] .
+
 # --- Agents and data ---------------------------------------------------------
 
 vms:AIUseCaseShape
