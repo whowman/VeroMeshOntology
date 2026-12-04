@@ -30,6 +30,10 @@ fuseki:
   replication:
     enabled: false
 backup:
+  # The dev install is switched off at night and when idle, so a backup at a fixed hour
+  # would usually find it off and fail. Instead the switch-off takes one just before
+  # (deploy/azure/power.yaml), so every backup covers the work done up to then.
+  suspend: true
   # Encrypted to the key setup.sh keeps in the Key Vault; to a volume in the cluster for dev.
   volume:
     existingClaim: veromesh-backups

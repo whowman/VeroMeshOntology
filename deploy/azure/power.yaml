@@ -9,6 +9,10 @@
 #                         each copy of the API reports how long since its last signed-in request
 #                         on /health (idleSeconds); the shortest counts.
 #
+# Before switching off, each takes a backup from the chart's backup CronJob (suspended on dev, so
+# no backup waits for a sleeping node pool and fails) and waits for it, up to BACKUP_WAIT; it
+# switches off whether or not the backup succeeded, and says so in its log.
+#
 # Both run on the assessment's nodes (never the pool they switch off), as the on/off identity
 # (setup.sh power-identity: it may scale that one node pool and nothing else), signed in through
 # workload identity: no secret. Applied by the deploy workflow with envsubst (NAMESPACE,
@@ -22,7 +26,8 @@ metadata:
   annotations:
     azure.workload.identity/client-id: "${POWER_CLIENT_ID}"
 ---
-# Reading where the API's copies are (to ask each how long it has been idle), and nothing else.
+# Reading where the API's copies are (to ask each how long it has been idle), and taking a backup
+# from the backup CronJob's template; nothing else.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -32,6 +37,13 @@ rules:
   - apiGroups: ["discovery.k8s.io"]
     resources: ["endpointslices"]
     verbs: ["list"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    resourceNames: ["veromesh-backup"]
+    verbs: ["get"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -58,9 +70,44 @@ data:
     # MODE=night: switch off. MODE=idle: switch off when every copy of the API has been idle
     # for IDLE_SECONDS. Off when already off changes nothing.
     set -euo pipefail
+    sa=${SA_DIR:-/var/run/secrets/kubernetes.io/serviceaccount}
+    k8s() { curl -sf --cacert "$sa/ca.crt" -H "Authorization: Bearer $(cat "$sa/token")" "$@"; }
+    batch=https://kubernetes.default.svc/apis/batch/v1/namespaces/$NAMESPACE
+
+    # A backup from the backup CronJob's template, waited for. Never stops the switch-off.
+    backup_first() {
+      local tmpl name state="" waited=0
+      if ! tmpl=$(k8s "$batch/cronjobs/$BACKUP_CRONJOB"); then
+        echo "No backup CronJob $BACKUP_CRONJOB: switching off without a backup."; return 0
+      fi
+      name="$BACKUP_CRONJOB-before-off-$(date +%s)"
+      echo "$tmpl" | NAME="$name" python3 -c 'import json,os,sys
+    c = json.load(sys.stdin)
+    t = c["spec"]["jobTemplate"]
+    meta = {"name": os.environ["NAME"], "labels": (t.get("metadata") or {}).get("labels", {}),
+            "annotations": {"cronjob.kubernetes.io/instantiate": "manual"}}
+    print(json.dumps({"apiVersion": "batch/v1", "kind": "Job", "metadata": meta, "spec": t["spec"]}))' > /tmp/job.json
+      if ! k8s -X POST -H "Content-Type: application/json" --data @/tmp/job.json "$batch/jobs" >/dev/null; then
+        echo "Could not start a backup: switching off without one."; return 0
+      fi
+      echo "Backing up first ($name)..."
+      while [ "$waited" -lt "$BACKUP_WAIT" ]; do
+        sleep 15; waited=$((waited + 15))
+        state=$(k8s "$batch/jobs/$name" | python3 -c 'import json,sys
+    j = json.load(sys.stdin)
+    print(next((c["type"] for c in (j.get("status") or {}).get("conditions") or []
+                if c.get("status") == "True" and c["type"] in ("Complete", "Failed")), ""))') || state=""
+        [ -n "$state" ] && break
+      done
+      case $state in
+        Complete) echo "Backup done in $((waited / 60)) min." ;;
+        Failed) echo "The backup failed (kubectl logs job/$name): switching off anyway; the data stays on its disks." ;;
+        *) echo "The backup was still running after $((BACKUP_WAIT / 60)) min: switching off anyway." ;;
+      esac
+    }
+
     if [ "$MODE" = idle ]; then
-      sa=/var/run/secrets/kubernetes.io/serviceaccount
-      ips=$(curl -sf --cacert "$sa/ca.crt" -H "Authorization: Bearer $(cat "$sa/token")" \
+      ips=$(k8s \
         "https://kubernetes.default.svc/apis/discovery.k8s.io/v1/namespaces/$NAMESPACE/endpointslices?labelSelector=kubernetes.io/service-name=$API_SERVICE" |
         python3 -c 'import json,sys
     print(" ".join(a for s in json.load(sys.stdin)["items"] for e in (s.get("endpoints") or [])
@@ -81,6 +128,7 @@ data:
       --federated-token "$(cat "$AZURE_FEDERATED_TOKEN_FILE")" --allow-no-subscriptions -o none
     now=$(az aks nodepool show -g "$RG" --cluster-name "$AKS" -n "$POOL" --query count -o tsv)
     if [ "$now" = 0 ]; then echo "Already off."; exit 0; fi
+    backup_first
     az aks nodepool scale -g "$RG" --cluster-name "$AKS" -n "$POOL" --node-count 0 --no-wait -o none
     echo "Switched off: node pool $POOL to 0. The assessment is untouched; the ontology's data stays on its disks."
 ---
@@ -99,7 +147,7 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 2
-      activeDeadlineSeconds: 600
+      activeDeadlineSeconds: 2700   # the backup first (up to 30 minutes), then the switch-off
       ttlSecondsAfterFinished: 86400
       template:
         metadata:
@@ -133,6 +181,8 @@ spec:
                 - {name: API_SERVICE, value: veromesh-api}
                 - {name: API_PORT, value: "8700"}
                 - {name: IDLE_SECONDS, value: "7200"}
+                - {name: BACKUP_CRONJOB, value: veromesh-backup}
+                - {name: BACKUP_WAIT, value: "1800"}
               resources:
                 requests: {cpu: 50m, memory: 128Mi}
                 limits: {memory: 512Mi}
@@ -160,7 +210,7 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
-      activeDeadlineSeconds: 600
+      activeDeadlineSeconds: 2700   # the backup first (up to 30 minutes), then the switch-off
       ttlSecondsAfterFinished: 3600
       template:
         metadata:
@@ -194,6 +244,8 @@ spec:
                 - {name: API_SERVICE, value: veromesh-api}
                 - {name: API_PORT, value: "8700"}
                 - {name: IDLE_SECONDS, value: "7200"}
+                - {name: BACKUP_CRONJOB, value: veromesh-backup}
+                - {name: BACKUP_WAIT, value: "1800"}
               resources:
                 requests: {cpu: 50m, memory: 128Mi}
                 limits: {memory: 512Mi}

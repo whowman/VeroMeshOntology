@@ -232,6 +232,9 @@ backup:
     pullPolicy: IfNotPresent
   # Cron schedule, in api.timeZone.
   schedule: "17 2 * * *"
+  # true: no backups on the schedule, only on demand from the CronJob's template (for an
+  # install that is switched off at night and backs up just before; deploy/azure/power.yaml).
+  suspend: false
   # Backups kept; older ones are deleted after each successful backup.
   keep: 30
   # Read the graph from the writer (always current) or from the read replicas
