@@ -840,15 +840,38 @@ def create_app(
         return modelmeasures.model_measures(s.store)
 
     @app.get("/api/v1/impact/data-products/{rid}", dependencies=need(auth.READ), tags=["governance"])
-    def impact_data_product(s: Svc, c: Cfg, rid: str) -> dict:
+    def impact_data_product(
+        s: Svc, c: Cfg, rid: str, elements: str | None = None, contractFields: str | None = None
+    ) -> dict:
         """A data product is about to change: everything downstream of it (data products, KPIs,
-        objectives, capabilities, agents) and the owner roles to tell, with the reasons."""
-        return decide.data_change_impact(s.store, c.instance_base, rid)
+        objectives, capabilities, agents) and the owner roles to tell, with the reasons. Each
+        effect is ``certain`` or ``likely`` with why: a link not attested, or, when the change is
+        to given ``elements`` (data element IDs) or ``contractFields`` (contract field IDs, read
+        as their elements; both comma-separated), a dependent not known to hold them."""
+        return decide.data_change_impact(
+            s.store, c.instance_base, rid, elements=_changing_elements(s, elements, contractFields)
+        )
 
     @app.get("/api/v1/impact/data-products", dependencies=need(auth.READ), tags=["governance"])
-    def impact_data_product_by_urn(s: Svc, c: Cfg, urn: str) -> dict:
+    def impact_data_product_by_urn(
+        s: Svc, c: Cfg, urn: str, elements: str | None = None, contractFields: str | None = None
+    ) -> dict:
         """The same, finding the data product by its catalog URN (as DataHub names it)."""
-        return decide.data_change_impact(s.store, c.instance_base, urn=urn)
+        return decide.data_change_impact(
+            s.store, c.instance_base, urn=urn, elements=_changing_elements(s, elements, contractFields)
+        )
+
+    def _changing_elements(s, elements: str | None, fields: str | None) -> list[str] | None:
+        out = [e.strip() for e in (elements or "").split(",") if e.strip()]
+        if fields:
+            resolved, _ = prov._current(s.store)
+            for f in (x.strip() for x in fields.split(",") if x.strip()):
+                r = resolved.get(("contract-fields", f))
+                if r is None:
+                    raise HTTPException(404, f"No contract field '{f}'.")
+                if r.values.get("dataElement"):
+                    out.append(r.values["dataElement"])
+        return sorted(set(out)) or None
 
     @app.get("/api/v1/proposals", dependencies=need(auth.READ), tags=["governance"])
     def proposals_list(s: Svc, type: str | None = None, id: str | None = None) -> list[dict]:
@@ -2703,8 +2726,11 @@ def create_app(
             "get_entity": mcp_read("get_entity", mcp_entity),
             "impact_of_data_change": mcp_read(
                 "impact_of_data_change",
-                lambda st, data_product: decide.data_change_impact(
-                    st["service"].store, st["settings"].instance_base, data_product
+                lambda st, data_product, elements=None: decide.data_change_impact(
+                    st["service"].store,
+                    st["settings"].instance_base,
+                    data_product,
+                    elements=[e.strip() for e in (elements or "").split(",") if e.strip()] or None,
                 ),
             ),
             "decision_status": mcp_read(

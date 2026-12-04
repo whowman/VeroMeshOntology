@@ -14,6 +14,8 @@ Who is asked to attest:
 - an authority: the holder of its parent authority, or the delegator, else the
   proposed holder's manager;
 - an agent's principal: the proposed principal;
+- a data contract or one of its fields (a schema change, issue #145): the people in the
+  contract's owner role, else the data product's;
 
 and, for every proposal, the people in the proposing source's owner role.
 """
@@ -68,6 +70,16 @@ def _attest_by(resolved: dict, t: str, rid: str, f: str, proposed, in_force) -> 
             out = [m for h in _list(holder) for p in people(h) for m in manager(p)]
     elif t == "agents" and f == "actsFor":
         out = _list(proposed)
+    elif t in ("data-contracts", "contract-fields"):
+        contract = (
+            vals
+            if t == "data-contracts"
+            else (resolved.get(("data-contracts", vals.get("dataContract") or "")) or None)
+        )
+        cvals = contract if isinstance(contract, dict) else (contract.values if contract else {})
+        product = resolved.get(("data-products", cvals.get("dataProduct") or ""))
+        owner = cvals.get("ownerRole") or (product.values.get("ownerRole") if product else None)
+        out = people(owner) if owner else []
     elif t == "co-approvals":
         auth = resolved.get(("authorities", vals.get("authority") or ""))
         out = [p for h in _list(auth.values.get("holder")) for p in people(h)] if auth else []
