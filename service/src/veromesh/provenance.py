@@ -50,7 +50,21 @@ SOURCE_BASE = "https://veromesh.ai/source/"
 CHANGESET_BASE = "https://veromesh.ai/changeset/"
 
 STEWARD_SOURCE = "steward"
-CATEGORIES = ("hr", "iam", "cmdb", "erp", "catalog", "governance", "ea", "spreadsheet", "steward", "ended")
+# "document": facts read from documents (issue #147); no ranking names it, so it ranks below
+# every system of record and the workbook.
+CATEGORIES = (
+    "hr",
+    "iam",
+    "cmdb",
+    "erp",
+    "catalog",
+    "governance",
+    "ea",
+    "spreadsheet",
+    "document",
+    "steward",
+    "ended",
+)
 #: The system source that keeps a minimal record of what a source dropped while another
 #: source still refers to it (issue #67): ranked below every other source, never hr.
 ENDED_SOURCE = "ended"
