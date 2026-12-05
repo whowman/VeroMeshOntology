@@ -50,6 +50,12 @@
       "422"
     ]
   },
+  "GET /api/v1/admin/field-encryption": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
   "GET /api/v1/ai/model": {
     "params": [],
     "status": [
@@ -739,6 +745,18 @@
     ]
   },
   "GET /ontologies": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
+  "POST /api/v1/admin/field-encryption/rewrap": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
+  "POST /api/v1/admin/field-encryption/seal-existing": {
     "params": [],
     "status": [
       "200"

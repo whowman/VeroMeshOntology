@@ -93,6 +93,10 @@ Readers and agents see who fills which role, but not people's personal details: 
 
 The starting values can be set at install: `VEROMESH_PERSONAL_FIELDS` and `VEROMESH_AGENT_PERSONAL_FIELDS` (Helm `api.needToKnow.personalFields` and `agentPersonalFields`). Roles filled always stay answerable, so the decision check and the steward screen work either way. `GET /api/v1/schema` marks the fields withheld from the caller as `personal`.
 
+### Encryption of personal fields
+
+Need to know decides who sees people's email and employee ID; field-level encryption also keeps them unreadable to anyone who reads the database or a backup without the key. Set `api.fieldEncryption.provider` to `local` (the chart makes and keeps a wrapping key in a Secret), `openbao` or `azure-keyvault`, and `api.fieldEncryption.fields` to the fields to encrypt (default `people.email,people.employeeId`). On an install that already holds data, call `POST /api/v1/admin/field-encryption/seal-existing` once after the upgrade, then take a new backup. Keep the wrapping key: without it no backup can be read. Rotation and the rest: [docs/encryption.md](../encryption.md).
+
 ## AI agents
 
 Each agent signs in with its own client ID, recorded on the agent in the model (`signInClientId`). An agent can only act within the use cases approved for it and the authority of the person it acts for.

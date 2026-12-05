@@ -75,6 +75,17 @@ class Settings(BaseSettings):
     personal_fields: str | None = None
     agent_personal_fields: str | None = None
     person_match_field: str = "email"  # or "employeeId" (with a claim that carries it)
+    # Field-level encryption (issue #35, fieldcrypt.py): "off", "local" (key-encryption key in
+    # VEROMESH_FIELD_KEK, a secret), "openbao" (Transit) or "azure-keyvault" (wrapkey, with the
+    # pod's workload identity). encrypted_fields: type.field, comma-separated text fields
+    # (default people.email,people.employeeId; add people.name to encrypt names too).
+    field_encryption: str = "off"
+    encrypted_fields: str = "people.email,people.employeeId"
+    field_openbao_url: str | None = None
+    field_openbao_key: str = "veromesh-fields"
+    field_openbao_mount: str = "transit"
+    field_openbao_token_file: str | None = None  # else VEROMESH_FIELD_OPENBAO_TOKEN
+    field_keyvault_key: str | None = None  # https://<vault>.vault.azure.net/keys/<name>
 
     # The decision log (decisions.py): "memory" (development and tests; lost on
     # restart) or postgresql://user:password@host:5432/database[?sslmode=require],

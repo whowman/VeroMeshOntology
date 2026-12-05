@@ -44,7 +44,7 @@ from urllib.parse import quote
 from rdflib import BNode, Graph, Literal, Namespace, URIRef
 from rdflib.namespace import XSD
 
-from . import domains, incremental, validation
+from . import domains, fieldcrypt, incremental, validation
 from . import entities as E
 from . import provenance as P
 from .compactgraph import compact_graph
@@ -516,6 +516,8 @@ def _item_triples(cs: str, items: list[dict]) -> tuple[str, list]:
             raise ValueError(f"Item {n}: op must be 'upsert' or 'delete'.")
         if not isinstance(entity, dict):
             raise ValueError(f"Item {n}: entity must be an object.")
+        if (fc := fieldcrypt.cipher()) is not None:  # personal fields never wait in the clear
+            entity = fc.seal_entity(type_, entity)
         rid = E.entity_id(type_, entity)
         if not rid:
             raise ValueError(f"Item {n} ({type_}): entity has no 'id'.")

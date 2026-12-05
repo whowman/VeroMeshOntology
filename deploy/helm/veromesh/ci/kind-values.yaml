@@ -2,6 +2,9 @@
 # small requests so it fits a CI runner, no DataHub in the cluster. Replication
 # goes through the single-node Kafka the smoke test starts (service "kafka").
 api:
+  # Personal fields stored sealed, with the key the chart makes (docs/encryption.md).
+  fieldEncryption:
+    provider: local
   image:
     tag: test
     pullPolicy: Never

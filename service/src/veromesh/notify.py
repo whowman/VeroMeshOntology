@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 
-from . import changesets, clock, followup, meetings
+from . import changesets, clock, fieldcrypt, followup, meetings
 from . import provenance as P
 from .entities import FIELDS as ENTITY_FIELDS
 from .entities import PERSONAL_FIELDS, TYPE_OF_SHEET
@@ -472,7 +472,7 @@ class Notifier:
             kind=kind,
             person=pid,
             person_name=pv.get("name") or pid,
-            email=next(iter(_flat(pv.get("email"))), None),
+            email=fieldcrypt.open_value(next(iter(_flat(pv.get("email"))), None)),
             meeting=meetings.get(self.store, mid),
             recorded_by=rec,
             recorded_by_name=name(rec),
@@ -579,7 +579,7 @@ class Notifier:
             decision=d,
             person=pid,
             person_name=person.get("name") or pid,
-            email=next(iter(_flat(person.get("email"))), None),
+            email=fieldcrypt.open_value(next(iter(_flat(person.get("email"))), None)),
             role=role,
             role_name=c.get("roleName") or self._name("roles", role),
             why=[why] if isinstance(why, str) else list(why),

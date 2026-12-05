@@ -112,6 +112,25 @@ api:
     existingSecret: ""
     existingSecretKey: apiKey
 
+  # Field-level encryption of personal data (docs/encryption.md): the chosen fields are stored
+  # sealed in the graph, staged changesets and backups. provider: off, local (a wrapping key in
+  # a Secret; empty existingSecret: the chart makes one and keeps it across upgrades and
+  # uninstalls), openbao (Transit) or azure-keyvault (the pod's workload identity, which needs
+  # wrapKey and unwrapKey on the key). Keep the wrapping key: without it no backup can be read.
+  fieldEncryption:
+    provider: "off"
+    fields: "people.email,people.employeeId"
+    local:
+      existingSecret: ""
+      existingSecretKey: kek
+    openbao:
+      url: ""              # e.g. https://openbao.openbao:8200
+      key: veromesh-fields
+      mount: transit
+      tokenSecret: ""      # a Secret holding the token (key: token)
+    azureKeyVault:
+      key: ""              # https://<vault>.vault.azure.net/keys/<name>
+
   # The usage report: every install makes one a month, signed with its own key and
   # kept beside the decision log; with a mail adapter set up (on the steward screen's
   # Usage page in Administration) it is also sent to VeroMesh. See service/README.md, "Usage report".
