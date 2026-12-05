@@ -187,6 +187,15 @@ def run(
         "coverage_s": timed(lambda: coverage.inventory(store, BASE), repeat)[0],
         "resync_s": timed(resync, 1)[0],
     }
+    # Each read of all people on its own, and the model version it saw: a read that is slow
+    # while the version did not move missed the cache for another reason.
+    runs = []
+    for _ in range(max(repeat, 3)):
+        v = store.version() if hasattr(store, "version") else ""
+        t0 = time.perf_counter()
+        changesets.list_entities(store, "people", BASE)
+        runs.append((round((time.perf_counter() - t0) * 1000, 1), v[-8:] if v else ""))
+    print("read_people runs (ms, version):", runs, flush=True)
     # The Model map's galaxy: the inputs it reads (the effective model, attestations, findings),
     # then the layout of every entity, as the service builds it after an edit.
     inputs_s, (resolved, atts, found) = timed(
