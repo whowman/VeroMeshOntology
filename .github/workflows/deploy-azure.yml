@@ -74,6 +74,16 @@ jobs:
             exit 1
           fi
 
+      - name: Hold the idle switch-off while deploying
+        # A deploy is not a signed-in request, so the idle switch-off cannot see it: without this,
+        # a deploy started two hours after the tool was switched on loses its nodes midway
+        # (4 December). Resumed at the end, whatever happened.
+        run: |
+          if kubectl -n "$NAMESPACE" get cronjob veromesh-power-idle >/dev/null 2>&1; then
+            kubectl -n "$NAMESPACE" patch cronjob veromesh-power-idle -p '{"spec":{"suspend":true}}'
+            echo "IDLE_HELD=1" >> "$GITHUB_ENV"
+          fi
+
       - name: DataHub (prerequisites, then DataHub)
         if: inputs.datahub
         run: |
@@ -136,6 +146,10 @@ jobs:
           for p in $(kubectl -n "$NAMESPACE" get pods -o name 2>/dev/null); do
             echo "---- $p"; kubectl -n "$NAMESPACE" logs "$p" --all-containers --tail=40 || true
           done
+
+      - name: Resume the idle switch-off
+        if: always() && env.IDLE_HELD == '1'
+        run: kubectl -n "$NAMESPACE" patch cronjob veromesh-power-idle -p '{"spec":{"suspend":false}}'
 
       - name: Summary
         run: |
