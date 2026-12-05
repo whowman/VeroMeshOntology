@@ -110,6 +110,34 @@
             "existingSecretKey": {"type": "string"}
           }
         },
+        "fieldEncryption": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "provider": {"type": "string", "enum": ["off", "local", "openbao", "azure-keyvault"]},
+            "fields": {"type": "string"},
+            "local": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {"existingSecret": {"type": "string"}, "existingSecretKey": {"type": "string"}}
+            },
+            "openbao": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "url": {"type": "string"},
+                "key": {"type": "string"},
+                "mount": {"type": "string"},
+                "tokenSecret": {"type": "string"}
+              }
+            },
+            "azureKeyVault": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {"key": {"type": "string"}}
+            }
+          }
+        },
         "usage": {
           "type": "object",
           "additionalProperties": false,

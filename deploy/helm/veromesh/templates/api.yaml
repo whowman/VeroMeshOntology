@@ -12,6 +12,30 @@ data:
   token: {{ .Values.api.datahub.token | b64enc | quote }}
 ---
 {{- end }}
+{{- $fe := .Values.api.fieldEncryption }}
+{{- if and (eq $fe.provider "local") (not $fe.local.existingSecret) }}
+{{- $kekName := printf "%s-field-key" (include "veromesh.apiName" .) }}
+{{- $keptKek := lookup "v1" "Secret" .Release.Namespace $kekName }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $kekName }}
+  labels:
+    {{- include "veromesh.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+  annotations:
+    # The key that wraps the field-encryption key: kept when the release is upgraded or
+    # uninstalled. Without it, encrypted fields in the store and in backups cannot be read.
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  {{- if and $keptKek (index $keptKek.data "kek") }}
+  kek: {{ index $keptKek.data "kek" }}
+  {{- else }}
+  kek: {{ randBytes 32 | b64enc }}
+  {{- end }}
+---
+{{- end }}
 {{- $usageKey := include "veromesh.usageKeySecret" . }}
 {{- if not .Values.api.usage.signingKey.existingSecret }}
 {{- $kept := lookup "v1" "Secret" .Release.Namespace $usageKey }}
@@ -242,6 +266,38 @@ spec:
                 secretKeyRef:
                   name: {{ . | quote }}
                   key: {{ $.Values.api.ai.existingSecretKey | quote }}
+            {{- end }}
+            {{- with .Values.api.fieldEncryption }}
+            {{- if ne .provider "off" }}
+            - name: VEROMESH_FIELD_ENCRYPTION
+              value: {{ .provider | quote }}
+            - name: VEROMESH_ENCRYPTED_FIELDS
+              value: {{ .fields | quote }}
+            {{- end }}
+            {{- if eq .provider "local" }}
+            - name: VEROMESH_FIELD_KEK
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .local.existingSecret | default (printf "%s-field-key" (include "veromesh.apiName" $)) | quote }}
+                  key: {{ if .local.existingSecret }}{{ .local.existingSecretKey | quote }}{{ else }}kek{{ end }}
+            {{- else if eq .provider "openbao" }}
+            - name: VEROMESH_FIELD_OPENBAO_URL
+              value: {{ .openbao.url | quote }}
+            - name: VEROMESH_FIELD_OPENBAO_KEY
+              value: {{ .openbao.key | quote }}
+            - name: VEROMESH_FIELD_OPENBAO_MOUNT
+              value: {{ .openbao.mount | quote }}
+            {{- with .openbao.tokenSecret }}
+            - name: VEROMESH_FIELD_OPENBAO_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: token
+            {{- end }}
+            {{- else if eq .provider "azure-keyvault" }}
+            - name: VEROMESH_FIELD_KEYVAULT_KEY
+              value: {{ .azureKeyVault.key | quote }}
+            {{- end }}
             {{- end }}
             {{- range $k, $v := .Values.api.env }}
             - name: {{ $k }}

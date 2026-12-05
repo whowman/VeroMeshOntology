@@ -1457,7 +1457,12 @@ def _current_index(
 def matching(store: RDFStore, type_: str, field: str, value: str, *, ignore_case: bool = False) -> list[str]:
     """IDs of the entities of ``type_`` whose ``field`` is ``value``, as VeroMesh believes it now."""
 
+    from . import fieldcrypt
+
     def norm(v: str) -> str:
+        # A sealed field is looked up by its blind index (case-folded), never opened.
+        if (ix := fieldcrypt.index_key(type_, field, v)) is not None:
+            return "\0" + ix
         return v.strip().casefold() if ignore_case else v.strip()
 
     def build() -> dict[str, list[str]]:
@@ -1470,7 +1475,8 @@ def matching(store: RDFStore, type_: str, field: str, value: str, *, ignore_case
         return {k: sorted(ids) for k, ids in index.items()}
 
     # One index per field, kept until the model (or the day) changes.
-    index = cached(store, ("matching", type_, field, ignore_case, clock.today()), build)
+    sealed = fieldcrypt.cipher() is not None
+    index = cached(store, ("matching", type_, field, ignore_case, sealed, clock.today()), build)
     return list(index.get(norm(value), []))
 
 

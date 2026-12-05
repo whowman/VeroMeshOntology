@@ -43,6 +43,7 @@ from . import (
     domains,
     entities,
     fidelity,
+    fieldcrypt,
     findings,
     flows,
     followup,
@@ -298,6 +299,11 @@ def create_app(
     )
     app.state.service = service
     app.state.settings = settings
+    # Field-level encryption (issue #35): the data key is unwrapped before the first request,
+    # and responses leave with sealed fields opened (need to know has already applied).
+    app.add_middleware(fieldcrypt.Unseal)
+    if service is not None:
+        fieldcrypt.start(service.store, settings or get_settings())
     app.state.decision_log = decision_log
     app.state.usage = None
     app.state.planner = "not started"
@@ -447,7 +453,9 @@ def create_app(
 
     def svc(request: Request) -> VeromeshService:
         if request.app.state.service is None:
-            request.app.state.service = build_service(get_settings())
+            built = build_service(get_settings())
+            fieldcrypt.start(built.store, get_settings())
+            request.app.state.service = built
         return request.app.state.service
 
     Svc = Annotated[VeromeshService, Depends(svc)]
@@ -1768,6 +1776,55 @@ def create_app(
             }
         )
         return galaxy.confidence_settings(store)
+
+    # ---------------------------------------------------------------- field-level encryption
+
+    @app.get("/api/v1/admin/field-encryption", dependencies=need(auth.ADMIN), tags=["admin"])
+    def field_encryption_status(s: Svc, c: Cfg) -> dict:
+        """Whether personal fields are encrypted, which, and what wraps the data key (never the
+        key itself) (issue #35, fieldcrypt.py)."""
+        return fieldcrypt.status(s.store, c)
+
+    @app.post("/api/v1/admin/field-encryption/rewrap", dependencies=need(auth.ADMIN), tags=["admin"])
+    def field_encryption_rewrap(s: Svc, c: Cfg, who: Who, dl: Log) -> dict:
+        """Rotate: wrap the same data key under the wrapping key's current version (after rotating
+        it in OpenBao or Key Vault, or setting a new VEROMESH_FIELD_KEK with the old one as
+        VEROMESH_FIELD_KEK_PREVIOUS). Nothing is re-encrypted. Logged."""
+        try:
+            out = fieldcrypt.rewrap(s.store, c)
+        except fieldcrypt.KeyError_ as exc:
+            raise HTTPException(409, str(exc)) from exc
+        dl.append(
+            {
+                "kind": "configuration",
+                "setting": "field-encryption",
+                "value": {"rewrapped": True, "wrappedBy": out["wrappedBy"]},
+                "outcome": "changed",
+                "subject": who.subject,
+            }
+        )
+        return out
+
+    @app.post("/api/v1/admin/field-encryption/seal-existing", dependencies=need(auth.ADMIN), tags=["admin"])
+    def field_encryption_seal(s: Svc, c: Cfg, who: Who, dl: Log) -> dict:
+        """Seal the chosen fields wherever the store still holds them in the clear (source graphs,
+        claims, the effective model, staged changesets): once after switching encryption on or
+        adding a field. Existing decision-log entries are left as they are. Logged."""
+        try:
+            out = fieldcrypt.seal_existing(s.store)
+        except fieldcrypt.KeyError_ as exc:
+            raise HTTPException(409, str(exc)) from exc
+        prov.rebuild(s.store, c.instance_base)  # the effective model, from the sealed claims
+        dl.append(
+            {
+                "kind": "configuration",
+                "setting": "field-encryption",
+                "value": {"sealedExisting": out},
+                "outcome": "changed",
+                "subject": who.subject,
+            }
+        )
+        return out
 
     # ---------------------------------------------------------------- the AI model
 

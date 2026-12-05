@@ -21,6 +21,8 @@ from urllib.parse import quote, unquote
 from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import RDF, RDFS, SKOS, XSD
 
+from . import fieldcrypt
+
 VMO = Namespace("https://veromesh.ai/ontology/org#")
 ORG = Namespace("http://www.w3.org/ns/org#")
 
@@ -1315,6 +1317,8 @@ def to_triples(type_: str, entity: dict, base: str, resolve, *, partial: bool = 
     ``partial``: the entity states only some fields (a steward correction, one
     source's view of a field-merged entity); missing required fields are not errors."""
     sheet = check_type(type_)
+    if (fc := fieldcrypt.cipher()) is not None:  # personal fields are stored sealed (fieldcrypt.py)
+        entity = fc.seal_entity(type_, entity)
     rid = entity_id(type_, entity)
     subj = iri_for(base, rid) if rid else URIRef(base + "invalid")
     out = Converted(subject=subj)
