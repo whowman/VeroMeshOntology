@@ -577,6 +577,36 @@ vmo:fieldClassification
     rdfs:range skos:Concept ;
     skos:definition "How sensitive the contract says the field is, a value from vmo:SensitivityScheme. Less sensitive than the element it carries is a finding." .
 
+## How systems relate to data (issue #146)
+
+vmo:createsElement
+    a owl:ObjectProperty ;
+    rdfs:label "creates element" ;
+    rdfs:domain vmo:System ;
+    rdfs:range vmo:DataElement ;
+    skos:definition "The system is where this data element is first captured or produced (issue #146)." .
+
+vmo:managesElement
+    a owl:ObjectProperty ;
+    rdfs:label "manages element" ;
+    rdfs:domain vmo:System ;
+    rdfs:range vmo:DataElement ;
+    skos:definition "The system keeps this data element up to date (corrects, enriches or masters it) without first creating it." .
+
+vmo:consumesElement
+    a owl:ObjectProperty ;
+    rdfs:label "consumes element" ;
+    rdfs:domain vmo:System ;
+    rdfs:range vmo:DataElement ;
+    skos:definition "The system reads this data element to do its work." .
+
+vmo:transformsElement
+    a owl:ObjectProperty ;
+    rdfs:label "transforms element" ;
+    rdfs:domain vmo:System ;
+    rdfs:range vmo:DataElement ;
+    skos:definition "The system derives other data from this data element, or changes its form on the way through." .
+
 vmo:authoritativeSource
     a owl:ObjectProperty ;
     rdfs:label "authoritative source" ;

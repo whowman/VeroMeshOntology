@@ -6,7 +6,7 @@
 
 const VMChanges = (() => {
   const c = { products: [], elements: {}, contracts: {}, fields: {}, ready: false };
-  const TYPE_LABEL = { "data-products": "Data product", kpis: "KPI", objectives: "Objective", capabilities: "Capability", agents: "Agent" };
+  const TYPE_LABEL = { "data-products": "Data product", kpis: "KPI", objectives: "Objective", capabilities: "Capability", agents: "Agent", systems: "System" };
 
   async function load() {
     if (c.ready) return;
@@ -93,7 +93,7 @@ const VMChanges = (() => {
     for (const h of ["What", "Name", "Certainty", "Why only likely"]) hr.append(el("th", null, h));
     t.append(hr);
     const rows = [];
-    for (const [key, type] of [["downstream", "data-products"], ["kpis", "kpis"], ["objectives", "objectives"], ["capabilities", "capabilities"], ["agents", "agents"]]) {
+    for (const [key, type] of [["downstream", "data-products"], ["kpis", "kpis"], ["objectives", "objectives"], ["capabilities", "capabilities"], ["agents", "agents"], ["systems", "systems"]]) {
       for (const x of i[key] || []) rows.push([type, x]);
     }
     for (const [type, x] of rows) {

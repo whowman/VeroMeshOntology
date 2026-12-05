@@ -756,6 +756,22 @@
       "closed": "false",
       "properties": [
         {
+          "class": "vmo:DataElement",
+          "path": "vmo:consumesElement"
+        },
+        {
+          "class": "vmo:DataElement",
+          "path": "vmo:createsElement"
+        },
+        {
+          "class": "vmo:DataElement",
+          "path": "vmo:managesElement"
+        },
+        {
+          "class": "vmo:DataElement",
+          "path": "vmo:transformsElement"
+        },
+        {
           "class": "vmo:Regulation",
           "path": "vmo:regulatoryScope"
         },
@@ -1275,6 +1291,15 @@
           "vmo:DataProduct"
         ]
       },
+      "vmo:consumesElement": {
+        "domain": [
+          "vmo:System"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "vmo:DataElement"
+        ]
+      },
       "vmo:containsElement": {
         "domain": [
           "vmo:DataProduct"
@@ -1336,6 +1361,15 @@
         "kind": "owl:ObjectProperty",
         "range": [
           "vmo:AIAgent"
+        ]
+      },
+      "vmo:createsElement": {
+        "domain": [
+          "vmo:System"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "vmo:DataElement"
         ]
       },
       "vmo:criticalDataElement": {
@@ -1654,6 +1688,15 @@
           "xsd:string"
         ]
       },
+      "vmo:managesElement": {
+        "domain": [
+          "vmo:System"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "vmo:DataElement"
+        ]
+      },
       "vmo:materialityThreshold": {
         "domain": [
           "vmo:Impact"
@@ -1916,6 +1959,15 @@
         "domain": [],
         "kind": "owl:ObjectProperty",
         "range": []
+      },
+      "vmo:transformsElement": {
+        "domain": [
+          "vmo:System"
+        ],
+        "kind": "owl:ObjectProperty",
+        "range": [
+          "vmo:DataElement"
+        ]
       },
       "vmo:unit": {
         "domain": [
