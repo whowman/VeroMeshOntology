@@ -49,7 +49,7 @@ const VMMap = (() => {
     parts[0].textContent = d.label;
     const dl = el("dl");
     const add = (k, v) => { if (v === undefined || v === null || v === "") return; dl.append(el("dt", null, k), el("dd", null, Array.isArray(v) ? v.join(", ") : String(v))); };
-    add("Type", d.typeLabel);
+    add("Entity type", d.typeLabel);
     add("ID", d.entityId);
     add("Attestation", d.attestation);
     add("Findings", d.findings || 0);
@@ -234,7 +234,7 @@ const VMMap = (() => {
       if (help) dt.title = help;
       dl.append(dt, el("dd", null, Array.isArray(v) ? v.join(", ") : String(v)));
     };
-    add("Type", n.typeLabel);
+    add("Entity type", n.typeLabel);
     add("ID", n.entityId);
     add("Solar system", n.system);
     add("Importance", `${Math.round((n.importance || 0) * 100)} of 100`);
