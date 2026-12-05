@@ -517,6 +517,36 @@ def seal_existing(store) -> dict:
     return sealed
 
 
+def main(argv: list[str] | None = None) -> int:
+    """``python -m veromesh.fieldcrypt seal-existing | status``, inside the service's pod, with
+    its settings: what ``POST /api/v1/admin/field-encryption/seal-existing`` does, for a deploy
+    step or an operator. Safe to run again: only values still in the clear are touched."""
+    import sys
+
+    from .api import build_service
+    from .config import get_settings
+    from .provenance import rebuild
+
+    args = sys.argv[1:] if argv is None else argv
+    if args[:1] not in (["seal-existing"], ["status"]):
+        print("usage: python -m veromesh.fieldcrypt seal-existing | status", file=sys.stderr)
+        return 2
+    settings = get_settings()
+    svc = build_service(settings)
+    start(svc.store, settings)
+    if args[0] == "status":
+        print(json.dumps(status(svc.store, settings)))
+        return 0
+    if _cipher is None:
+        print("field encryption is off: nothing to seal")
+        return 0
+    out = seal_existing(svc.store)
+    if out["triples"] or out["claims"] or out["items"]:
+        rebuild(svc.store, settings.instance_base)
+    print(json.dumps({"sealed": out}))
+    return 0
+
+
 def _seal_json(c: Cipher, t: str, obj):
     """Claims' values are the entity; held proposals nest it; staged items carry it."""
     if not isinstance(obj, dict):
@@ -643,3 +673,7 @@ def index_key(type_: str, field: str, value) -> str | None:
         m = TOKEN.fullmatch(value)
         return m.group(2) if m else None
     return c.index(f"{type_}.{field}", value)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

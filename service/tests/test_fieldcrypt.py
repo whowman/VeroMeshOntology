@@ -213,3 +213,17 @@ def test_azure_key_vault_wraps_the_key(tmp_path):
     )
     dek = secrets.token_bytes(96)
     assert w.unwrap(w.wrap(dek)) == dek
+
+
+def test_the_command_line_seals_what_was_stored_in_the_clear(monkeypatch, capsys):
+    monkeypatch.setenv("VEROMESH_RDF_STORE", "memory")
+    monkeypatch.setenv("VEROMESH_FIELD_ENCRYPTION", "local")
+    monkeypatch.setenv("VEROMESH_FIELD_KEK", KEK)
+    from veromesh.config import get_settings
+
+    get_settings.cache_clear()
+    monkeypatch.setattr("veromesh.config.get_settings", lambda: Settings())
+    assert FC.main(["seal-existing"]) == 0
+    assert '"sealed"' in capsys.readouterr().out
+    assert FC.main(["status"]) == 0 and '"on": true' in capsys.readouterr().out
+    assert FC.main(["nonsense"]) == 2

@@ -193,6 +193,15 @@ def run(
         "coverage_s": timed(lambda: coverage.inventory(store, BASE), repeat)[0],
         "resync_s": timed(resync, 1)[0],
     }
+    # Each read of all people on its own, and the model version it saw: a read that is slow
+    # while the version did not move missed the cache for another reason.
+    read_runs = []
+    for _ in range(max(repeat, 3)):
+        v = store.version() if hasattr(store, "version") else ""
+        t0 = time.perf_counter()
+        changesets.list_entities(store, "people", BASE)
+        read_runs.append((round((time.perf_counter() - t0) * 1000, 1), v[-8:] if v else ""))
+    print("read_people runs (ms, version):", read_runs, flush=True)
     if encrypt:
         # What the API adds: opening every sealed value in the people listing on the way out.
         body = json.dumps(changesets.list_entities(store, "people", BASE)).encode()
