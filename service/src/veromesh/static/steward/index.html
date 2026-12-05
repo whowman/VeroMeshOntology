@@ -29,6 +29,7 @@
   <button role="tab" data-tab="log" title="Every decision, newest first, on a tamper-evident log." data-steward>Decisions</button>
   <button role="tab" data-tab="measures" title="How well delegation to agents is working." data-steward>Measures</button>
   <button role="tab" data-tab="sources" title="How well each source keeps the facts it supplies." data-steward>Sources</button>
+  <button role="tab" data-tab="changes" title="Propose a change to a data product: see what it reaches, certain or likely, and whom it consults or informs; follow it to approved and done.">Changes</button>
   <button role="tab" data-tab="map" title="The model as a picture: solar view, galaxy, model and entity views.">Model map</button>
   <button role="tab" data-tab="coverage" title="The data element inventory and how complete each element is." data-steward>Data elements <span id="suggest-count" class="count"></span></button>
 </nav>
@@ -167,6 +168,25 @@
     <div id="log"></div>
   </section>
 
+  <section id="tab-changes" class="tab" hidden>
+    <p class="lead">Propose a change to a data product (a column renamed, a definition changed, a pipeline moved) and see what it reaches before anyone is told: every downstream data product, KPI, objective, capability and agent, each <b>certain</b> (every link on the way attested) or only <b>likely</b>, with why. A breaking change waits for the owners certain to be affected to approve, by email, a Teams card or here; the others are informed. Everything is on the decision log.</p>
+    <form id="ch-form" class="settings">
+      <label title="The data product that changes.">Data product <select id="ch-product"></select></label>
+      <label title="What changes, in a line the owners will read.">What changes <input type="text" id="ch-summary" size="48" placeholder="Rename invoice_amount to amount_gross"></label>
+      <label class="inline" title="Breaking: consumers relying on what changes will fail or mislead without changes of their own. The owners certain to be affected must approve."><input type="checkbox" id="ch-breaking" checked> Breaking</label>
+      <div title="The business data elements the change touches. Leave all unticked for a change to the whole product.">Elements it touches <div id="ch-elements" class="fields"></div></div>
+      <div class="buttons">
+        <button type="button" id="ch-preview" class="secondary" title="Show what the change reaches and whom it would consult or inform. Nothing is written or sent.">Show impact</button>
+        <button type="button" id="ch-propose" class="primary" title="Propose the change: it goes on the decision log and the owners are told.">Propose</button>
+      </div>
+    </form>
+    <div id="ch-impact"></div>
+    <h2 class="section" id="ch-held-head" hidden title="Changes to this product's data contracts that a pipeline or agent sent, waiting for the owner's attestation before they apply.">Schema changes waiting for the owner</h2>
+    <ul id="ch-held" class="plain"></ul>
+    <h2 class="section">Changes proposed</h2>
+    <div id="ch-list"></div>
+  </section>
+
   <section id="tab-measures" class="tab" hidden>
     <p class="lead">From the decision log. Working definitions: see <code>followup.py</code>.</p>
     <div id="measures" class="tiles"></div>
@@ -205,5 +225,6 @@
 <script src="/steward/galaxy.js"></script>
 <script src="/steward/map.js"></script>
 <script src="/steward/app.js"></script>
+<script src="/steward/changes.js"></script>
 </body>
 </html>

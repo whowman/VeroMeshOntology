@@ -983,20 +983,21 @@ def data_change_impact(
                 )
     route: list[dict] = []
 
-    def tell(role: str | None, why: str) -> None:
+    def tell(role: str | None, why_: str, key: tuple[str, str] | None = None) -> None:
         if role:
-            route.append(_consult_entry(m, role, why))
+            route.append({**_consult_entry(m, role, why_), "_keys": [key] if key else []})
 
     pname = m.name("data-products", start["id"])
     for dp in order:
         e = m.get("data-products", dp) or {}
         what = "the data product that changes" if dp == start["id"] else f"downstream of {pname}"
-        tell(e.get("ownerRole"), f"owns {m.name('data-products', dp)}, {what}")
-        tell(e.get("stewardRole"), f"stewards {m.name('data-products', dp)}, {what}")
+        tell(e.get("ownerRole"), f"owns {m.name('data-products', dp)}, {what}", ("data-products", dp))
+        tell(e.get("stewardRole"), f"stewards {m.name('data-products', dp)}, {what}", ("data-products", dp))
         for sys in _ids(e.get("runsOnSystems")):
             tell(
                 (m.get("systems", sys) or {}).get("technicalOwner"),
                 f"runs {m.name('systems', sys)}, where {m.name('data-products', dp)} lives",
+                ("data-products", dp),
             )
     kpis = sorted({k["id"] for dp in order for k in m.by("kpis", "computedFromDataProducts", dp)})
     for k in kpis:
@@ -1016,6 +1017,7 @@ def data_change_impact(
         tell(
             (m.get("kpis", k) or {}).get("ownerRole"),
             f"owns {m.name('kpis', k)}, computed from data that changes",
+            ("kpis", k),
         )
     objectives = sorted({o["id"] for k in kpis for o in m.by("objectives", "measuredByKpis", k)})
     for o in objectives:
@@ -1032,6 +1034,7 @@ def data_change_impact(
         tell(
             (m.get("objectives", o) or {}).get("ownerRole"),
             f"owns {m.name('objectives', o)}, measured by a KPI that changes",
+            ("objectives", o),
         )
     caps = sorted({c["id"] for dp in order for c in m.by("capabilities", "consumesDataProducts", dp)})
     for c in caps:
@@ -1055,6 +1058,7 @@ def data_change_impact(
         tell(
             (m.get("capabilities", c) or {}).get("ownerRole"),
             f"owns {m.name('capabilities', c)}, which depends on data that changes",
+            ("capabilities", c),
         )
     agents = []
     for a in sorted({a["id"] for dp in order for a in m.by("agents", "consumesDataProducts", dp)}):
@@ -1075,7 +1079,7 @@ def data_change_impact(
             {"id": a, "name": m.name("agents", a), "actsFor": ag.get("actsFor"), **_mark(why[("agents", a)])}
         )
         for r in _ids((m.get("people", ag.get("actsFor") or "") or {}).get("rolesFilled"))[:1]:
-            tell(r, f"{m.name('agents', a)} acts for them and consumes data that changes")
+            tell(r, f"{m.name('agents', a)} acts for them and consumes data that changes", ("agents", a))
 
     def named(type_, ids):
         return [{"id": i, "name": m.name(type_, i), **_mark(why.get((type_, i), []))} for i in ids]
@@ -1091,8 +1095,18 @@ def data_change_impact(
         "objectives": named("objectives", objectives),
         "capabilities": named("capabilities", caps),
         "agents": agents,
-        "notify": sorted(_merge(route), key=lambda e: e["role"]),
+        "notify": sorted(_with_certainty(_merge(route, keep_keys=True), why), key=lambda e: e["role"]),
     }
+
+
+def _with_certainty(entries: list[dict], why: dict) -> list[dict]:
+    """Each owner to tell is certain to be affected when any effect that reaches them is certain."""
+    out = []
+    for e in entries:
+        keys = [k for k in e.pop("_keys", []) if k]
+        e["certainty"] = "certain" if any(not why.get(k, []) for k in keys) or not keys else "likely"
+        out.append(e)
+    return out
 
 
 def _mark(reasons: list[str]) -> dict:
@@ -1162,12 +1176,16 @@ def owners_of(store: RDFStore, base: str, type_: str, rid: str) -> dict:
     }
 
 
-def _merge(entries: list[dict]) -> list[dict]:
-    """One entry per role, with every reason for it."""
+def _merge(entries: list[dict], keep_keys: bool = False) -> list[dict]:
+    """One entry per role, with every reason for it (and, with keep_keys, what reaches it)."""
     out: dict[str, dict] = {}
     for e in entries:
-        cur = out.setdefault(e["role"], {**e, "why": []})
+        cur = out.setdefault(e["role"], {**e, "why": [], "_keys": []})
         cur["why"].append(e["why"]) if isinstance(e["why"], str) else cur["why"].extend(e["why"])
+        cur["_keys"].extend(e.get("_keys") or [])
+    if not keep_keys:
+        for e in out.values():
+            e.pop("_keys", None)
     return list(out.values())
 
 

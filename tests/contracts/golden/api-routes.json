@@ -104,6 +104,22 @@
       "200"
     ]
   },
+  "GET /api/v1/changes": {
+    "params": [
+      "dataProduct? (query)",
+      "limit? (query)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "GET /api/v1/changes/settings": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
   "GET /api/v1/changesets": {
     "params": [
       "limit? (query)",
@@ -769,6 +785,78 @@
       "200"
     ]
   },
+  "POST /api/v1/changes": {
+    "body": {
+      "application/json": {
+        "breaking?": "boolean",
+        "contractFields?": {
+          "anyOf": [
+            {
+              "array": "string"
+            },
+            "null"
+          ]
+        },
+        "dataProduct": "string",
+        "elements?": {
+          "anyOf": [
+            {
+              "array": "string"
+            },
+            "null"
+          ]
+        },
+        "person?": {
+          "anyOf": [
+            "string",
+            "null"
+          ]
+        },
+        "summary": "string"
+      }
+    },
+    "params": [],
+    "status": [
+      "201",
+      "422"
+    ]
+  },
+  "POST /api/v1/changes/preview": {
+    "body": {
+      "application/json": {
+        "breaking?": "boolean",
+        "contractFields?": {
+          "anyOf": [
+            {
+              "array": "string"
+            },
+            "null"
+          ]
+        },
+        "dataProduct": "string",
+        "elements?": {
+          "anyOf": [
+            {
+              "array": "string"
+            },
+            "null"
+          ]
+        },
+        "person?": {
+          "anyOf": [
+            "string",
+            "null"
+          ]
+        },
+        "summary": "string"
+      }
+    },
+    "params": [],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
   "POST /api/v1/changesets": {
     "body": {
       "application/json": {
@@ -1351,6 +1439,16 @@
     ]
   },
   "PUT /api/v1/catalog/lineage/settings": {
+    "body": {
+      "application/json": "object"
+    },
+    "params": [],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
+  "PUT /api/v1/changes/settings": {
     "body": {
       "application/json": "object"
     },

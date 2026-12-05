@@ -32,6 +32,7 @@ from . import (
     auth,
     branding,
     catalog,
+    changes,
     changesets,
     clock,
     contracts,
@@ -207,6 +208,15 @@ class OverrideIn(BaseModel):
     role: str | None = None  # the consulted role you answer as, when you fill several
     note: str | None = None
     person: str | None = None  # only with sign-in off: who is answering
+
+
+class ChangeIn(BaseModel):
+    dataProduct: str
+    summary: str
+    breaking: bool = True
+    elements: list[str] | None = None  # business data element IDs the change touches
+    contractFields: list[str] | None = None  # or contract field IDs, read as their elements
+    person: str | None = None  # only with sign-in off: who proposes it
 
 
 class OutcomeIn(BaseModel):
@@ -2431,7 +2441,14 @@ def create_app(
     def decisions_outcome(s: Svc, c: Cfg, dl: Log, who: Who, entry_id: str, body: OutcomeIn) -> dict:
         """The agent reports what it did (done or not_done), once the decision stands as allowed or approved."""
         d = the_decision(dl, entry_id)
-        if not (c.auth_disabled or "admin" in who.roles):
+        if changes.is_change(d) and not (c.auth_disabled or who.has(*auth.STEWARD)):
+            # A proposed change: its proposer (or a steward) says whether it was made.
+            pid, _ = person_for(s, c, who, None)
+            if pid != d.get("principal"):
+                raise HTTPException(
+                    status_code=403, detail="Only who proposed the change, or a steward, reports it."
+                )
+        elif not (c.auth_disabled or "admin" in who.roles):
             agent, why = agent_for(s, c, who)
             if agent != d.get("agent"):
                 raise HTTPException(
@@ -2440,6 +2457,122 @@ def create_app(
         return followup.report_outcome(
             dl, d, outcome=body.outcome, subject=who.client_id or who.subject, note=body.note
         )
+
+    # ---------------------------------------------------------------- change routing
+
+    def _change_input(s, c, who, body: ChangeIn) -> tuple[list[str] | None, str | None, list[str]]:
+        elements = _changing_elements(s, ",".join(body.elements or []), ",".join(body.contractFields or []))
+        proposer, roles = None, []
+        if who.kind == "user" or c.auth_disabled:
+            try:
+                proposer, roles = person_for(s, c, who, body.person)
+            except HTTPException:
+                if not c.auth_disabled:
+                    raise
+        return elements, proposer, [r for r in roles if not r.startswith("person:")]
+
+    def _plan_change(s, c, who, body: ChangeIn) -> tuple[dict, str | None]:
+        elements, proposer, roles = _change_input(s, c, who, body)
+        try:
+            planned = changes.plan(
+                s.store,
+                c.instance_base,
+                body.dataProduct,
+                summary=body.summary,
+                breaking=body.breaking,
+                elements=elements,
+                proposer_roles=roles,
+                settings=changes.rules(usage_of(app).store.setting(changes.SETTING)),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return planned, proposer
+
+    @app.post("/api/v1/changes/preview", dependencies=need(auth.READ), tags=["changes"])
+    def changes_preview(s: Svc, c: Cfg, who: Who, body: ChangeIn) -> dict:
+        """What a proposed change to a data product would reach (each effect certain or likely,
+        with why) and whom it would consult or inform under the routing rules. Writes nothing."""
+        planned, proposer = _plan_change(s, c, who, body)
+        return {**planned, "proposer": proposer}
+
+    @app.post("/api/v1/changes", dependencies=need(auth.READ), status_code=201, tags=["changes"])
+    def changes_propose(s: Svc, c: Cfg, dl: Log, who: Who, body: ChangeIn) -> dict:
+        """Propose a change to a data product: it is traced to everything it reaches and routed
+        (changes.py): a breaking change waits for the owners certain to be affected to approve
+        (by email or a Teams card, or on the steward screen); the rest are informed. On the
+        decision log; answer with ``POST /api/v1/decisions/{id}/overrides``, report what was done
+        with ``/outcome``."""
+        planned, proposer = _plan_change(s, c, who, body)
+        d = dl.append(
+            changes.entry(
+                planned,
+                summary=body.summary,
+                breaking=body.breaking,
+                subject=who.client_id or who.subject,
+                proposer=proposer,
+                contract_fields=body.contractFields,
+            )
+        )
+        return {"change": d, "status": followup.status_of(d, []), "inform": planned["inform"]}
+
+    @app.get("/api/v1/changes", dependencies=need(auth.READ), tags=["changes"])
+    def changes_list(
+        s: Svc, c: Cfg, dl: Log, who: Who, dataProduct: str | None = None, limit: int = 50
+    ) -> list[dict]:
+        """Proposed changes, newest first, with where each stands: those you may see (stewards
+        see all; others those they proposed or are consulted or informed about)."""
+        out = []
+        for d in reversed(dl.find(kind="decision", limit=5000)):
+            if not changes.is_change(d):
+                continue
+            ch = d["basis"]["change"]
+            if dataProduct and ch.get("dataProduct") != dataProduct:
+                continue
+            try:
+                may_view(s, c, who, d)
+            except HTTPException:
+                continue
+            st = followup.status_of(d, followup.followups(dl, d["id"]))
+            out.append(
+                {
+                    "id": d["id"],
+                    "at": d["recordedAt"],
+                    "change": ch,
+                    "consult": d.get("consult") or [],
+                    "proposer": d.get("principal"),
+                    "status": st,
+                }
+            )
+            if len(out) >= max(1, min(limit, 500)):
+                break
+        return out
+
+    @app.get("/api/v1/changes/settings", dependencies=need(auth.ADMIN), tags=["changes"])
+    def changes_settings_get() -> dict:
+        """The routing rules: consultLikely (consult owners only likely to be affected by a
+        breaking change too) and consultNonBreaking (consult on changes that break nothing)."""
+        return changes.rules(usage_of(app).store.setting(changes.SETTING))
+
+    @app.put("/api/v1/changes/settings", dependencies=need(auth.ADMIN), tags=["changes"])
+    def changes_settings_put(who: Who, dl: Log, body: Annotated[dict, Body()]) -> dict:
+        """Change the routing rules; on the decision log."""
+        try:
+            change = changes.check_rules(body)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        store = usage_of(app).store
+        stored = changes.rules({**(store.setting(changes.SETTING) or {}), **change})
+        store.put_setting(changes.SETTING, stored)
+        dl.append(
+            {
+                "kind": "configuration",
+                "setting": changes.SETTING,
+                "value": change,
+                "outcome": "changed",
+                "subject": who.subject,
+            }
+        )
+        return stored
 
     @app.get("/api/v1/decisions/{entry_id}", dependencies=need(auth.STEWARD), tags=["decisions"])
     def decisions_get(dl: Log, entry_id: str) -> dict:

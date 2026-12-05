@@ -156,9 +156,40 @@ def amount_of(d: dict) -> str:
     return f"{a} {d.get('currency') or ''}".strip()
 
 
+def change_of(d: dict) -> dict | None:
+    """The proposed change a decision carries (changes.py), if it is one."""
+    ch = (d.get("basis") or {}).get("change")
+    return ch if isinstance(ch, dict) else None
+
+
+def change_lines(ch: dict) -> list[str]:
+    """What a proposed change is and reaches, for a notice."""
+    out = [
+        f"{'A breaking change' if ch.get('breaking') else 'A change'} to {ch.get('dataProductName') or ch.get('dataProduct')}: {ch.get('summary')}"
+    ]
+    if ch.get("elements"):
+        out.append(f"It touches: {', '.join(ch['elements'])}.")
+    c = ch.get("certain", 0)
+    out.append(
+        f"It reaches {c} thing{'' if c == 1 else 's'} for certain and {ch.get('likely', 0)} more likely."
+    )
+    return out
+
+
 def decision_text(n: DecisionNotice) -> tuple[str, str]:
     """Subject and plain-text body of a decision notice."""
     d = n.decision
+    ch = change_of(d)
+    if ch:
+        subject = f"Approval needed: a change to {ch.get('dataProductName') or ch.get('dataProduct')}"
+        lines = [f"Hello {n.person_name},", "", f"{n.principal_name or 'A pipeline'} proposes this change:"]
+        lines += [f"  {x}" for x in change_lines(ch)]
+        lines += ["", f"You are asked as {n.role_name}:"]
+        lines += [f"- {w}" for w in n.why] or ["- (no reason recorded)"]
+        lines += ["", "It goes ahead only once every consulted owner approves; one rejection stops it."]
+        where = f"on the steward screen: {n.link}" if n.link else "on the VeroMesh steward screen (Changes)"
+        lines += [f"Approve or reject {where}.", f"Change {d['id']}.", "", "VeroMesh"]
+        return subject, "\n".join(lines) + "\n"
     amount = amount_of(d)
     what = n.action_name + (f", {amount}" if amount else "")
     subject = f"Approval needed: {what}, for {n.principal_name}"
@@ -552,7 +583,11 @@ class Notifier:
             role=role,
             role_name=c.get("roleName") or self._name("roles", role),
             why=[why] if isinstance(why, str) else list(why),
-            action_name=self._name("actions", d.get("action")),
+            action_name=(
+                f"Change to {change_of(d).get('dataProductName')}"
+                if change_of(d)
+                else self._name("actions", d.get("action"))
+            ),
             agent_name=self._name("agents", d.get("agent")),
             principal_name=self._name("people", d.get("principal")),
             held_call=f"{held['gatewayCall']['target']}.{held['gatewayCall']['tool']}" if held else None,

@@ -146,3 +146,16 @@ section.tab > .lead:first-of-type { padding-right: 40px; }
 .help-drawer h2 { font-size: 14px; color: var(--text2); text-transform: uppercase; letter-spacing: .05em; margin: 18px 0 6px; }
 .help-drawer li { margin: 4px 0; }
 .help-drawer kbd, .help kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); font-size: 12px; }
+
+/* Changes: the owners consulted and informed side by side; lists without bullets. */
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-top: 12px; }
+ul.plain { list-style: none; padding-left: 0; margin: 6px 0; }
+ul.plain > li { margin: 0 0 10px; }
+ul.plain ul.meta { margin: 4px 0 0 16px; padding-left: 0; }
+#ch-elements { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
+.importance-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+.importance-table th, .importance-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.importance-table th { color: var(--text2); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+#ch-form label.inline, #ch-elements label { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; width: auto; }
+#ch-form label.inline input, #ch-elements label input { width: auto; margin: 0; }
+#ch-form label.inline { align-self: end; padding-bottom: 8px; }
