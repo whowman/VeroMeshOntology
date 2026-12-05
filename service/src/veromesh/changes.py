@@ -77,7 +77,7 @@ def plan(
 
 def _effects(impact: dict) -> list[dict]:
     out = []
-    for t in ("downstream", "kpis", "objectives", "capabilities", "agents"):
+    for t in ("downstream", "kpis", "objectives", "capabilities", "agents", "systems"):
         for x in impact.get(t) or []:
             out.append(
                 {

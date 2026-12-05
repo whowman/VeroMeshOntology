@@ -165,6 +165,15 @@
       "200"
     ]
   },
+  "GET /api/v1/data-elements/{rid}/systems": {
+    "params": [
+      "rid (path)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
   "GET /api/v1/decisions": {
     "params": [
       "action? (query)",
@@ -504,6 +513,22 @@
       "422"
     ]
   },
+  "GET /api/v1/inferred/kpi-triangle": {
+    "params": [],
+    "status": [
+      "200"
+    ]
+  },
+  "GET /api/v1/inferred/{type_}/{rid}": {
+    "params": [
+      "rid (path)",
+      "type_ (path)"
+    ],
+    "status": [
+      "200",
+      "422"
+    ]
+  },
   "GET /api/v1/licence": {
     "params": [],
     "status": [
@@ -609,6 +634,15 @@
     "params": [],
     "status": [
       "200"
+    ]
+  },
+  "GET /api/v1/systems/{rid}/data-elements": {
+    "params": [
+      "rid (path)"
+    ],
+    "status": [
+      "200",
+      "422"
     ]
   },
   "GET /api/v1/usage": {

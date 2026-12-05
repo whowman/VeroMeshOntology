@@ -1379,6 +1379,50 @@
         "targets": [
           "systems"
         ]
+      },
+      {
+        "help": "IDs of the business data elements first captured or produced in this system. Two systems creating one element is a finding.",
+        "key": "createsDataElements",
+        "kind": "ref",
+        "label": "Creates data elements",
+        "multi": true,
+        "required": false,
+        "targets": [
+          "data-elements"
+        ]
+      },
+      {
+        "help": "IDs of the data elements this system keeps up to date (corrects, enriches, masters) without creating them.",
+        "key": "managesDataElements",
+        "kind": "ref",
+        "label": "Manages data elements",
+        "multi": true,
+        "required": false,
+        "targets": [
+          "data-elements"
+        ]
+      },
+      {
+        "help": "IDs of the data elements this system reads to do its work. A change to one of them is routed to this system's technical owner.",
+        "key": "consumesDataElements",
+        "kind": "ref",
+        "label": "Consumes data elements",
+        "multi": true,
+        "required": false,
+        "targets": [
+          "data-elements"
+        ]
+      },
+      {
+        "help": "IDs of the data elements this system derives other data from, or changes on the way through.",
+        "key": "transformsDataElements",
+        "kind": "ref",
+        "label": "Transforms data elements",
+        "multi": true,
+        "required": false,
+        "targets": [
+          "data-elements"
+        ]
       }
     ],
     "help": "Applications and platforms.",

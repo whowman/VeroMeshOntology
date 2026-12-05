@@ -49,7 +49,7 @@ def options(hidden) -> dict[str, list[dict]]:
                 {
                     "field": "department",
                     "via": E.field_key(owner),
-                    "label": f"Department (of the {owner.header.lower()}'s holder)",
+                    "label": f"Department, inferred (of the {owner.header.lower()}'s holder)",
                     "help": f"The department of the people filling each {E.TYPES[t].name.lower()[:-1]}'s {owner.header.lower()}; the most common where they differ.",
                 }
             )

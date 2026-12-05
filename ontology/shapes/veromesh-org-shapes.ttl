@@ -513,6 +513,10 @@ vms:SystemShape
     sh:property [ sh:path vmo:regulatoryScope ; sh:class vmo:Regulation ] ;
     sh:property [ sh:path vmo:sendsDataTo ; sh:class vmo:System ] ;
     sh:property [ sh:path vmo:lineageFlowsTo ; sh:class vmo:System ] ;
+    sh:property [ sh:path vmo:createsElement ; sh:class vmo:DataElement ] ;
+    sh:property [ sh:path vmo:managesElement ; sh:class vmo:DataElement ] ;
+    sh:property [ sh:path vmo:consumesElement ; sh:class vmo:DataElement ] ;
+    sh:property [ sh:path vmo:transformsElement ; sh:class vmo:DataElement ] ;
     sh:property [ sh:path vmo:catalogPlatform ; sh:datatype xsd:string ] ;
     sh:sparql [
         sh:severity sh:Warning ;

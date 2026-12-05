@@ -248,6 +248,10 @@ Applications and platforms.
 | Sends data to systems |  | ID of Systems (several, separated by `;`) | IDs of the systems this one sends data to, as declared (the CMDB, or its owner). Compared with the flows lineage shows. |
 | Catalog platforms |  | text (several, separated by `;`) | Where the catalog (DataHub) finds this system's datasets: a platform (oracle), a platform and instance (oracle/fusion_prod), or their URNs. |
 | Lineage flows to systems |  | ID of Systems (several, separated by `;`) | Filled by the DataHub lineage connector: the systems the catalog's lineage shows this one sending data to. Observed, not declared. |
+| Creates data elements |  | ID of Data elements (several, separated by `;`) | IDs of the business data elements first captured or produced in this system. Two systems creating one element is a finding. |
+| Manages data elements |  | ID of Data elements (several, separated by `;`) | IDs of the data elements this system keeps up to date (corrects, enriches, masters) without creating them. |
+| Consumes data elements |  | ID of Data elements (several, separated by `;`) | IDs of the data elements this system reads to do its work. A change to one of them is routed to this system's technical owner. |
+| Transforms data elements |  | ID of Data elements (several, separated by `;`) | IDs of the data elements this system derives other data from, or changes on the way through. |
 
 ## Data products
 

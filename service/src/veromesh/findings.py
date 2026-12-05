@@ -52,6 +52,9 @@ Worked out from the model:
   ``contract-field-unbound`` (info): a data contract's field classified below the data
   element it carries, carrying an element its data product does not list, or bound to no
   element (contracts.py). To the contract's owner, else the data product's.
+- ``element-created-twice`` (medium), ``source-not-creator`` (medium) and
+  ``element-created-nowhere`` (info): systems that disagree about where a data element is
+  created, or a critical element no system creates (systemdata.py). To the element's owner.
 """
 
 from __future__ import annotations
@@ -518,6 +521,31 @@ def _compute(store: RDFStore) -> list[dict]:
             source=claim.source if claim else None,
             owner_role=p["ownerRole"],
             about={k: p.get(k) for k in ("dataProduct", "element", "classified", "elementSensitivity")},
+        )
+
+    # How systems relate to data (systemdata.py): for the element's owner.
+    from . import systemdata as SD
+
+    def sysnames(ids):
+        return ", ".join(
+            str(resolved[("systems", s)].values.get("name") or s) if ("systems", s) in resolved else s
+            for s in ids
+        )
+
+    for p in SD.problems(resolved):
+        if p["kind"] == "element-created-twice":
+            text = f"{p['name']} is said to be created in {len(p['systems'])} systems ({sysnames(p['systems'])}): which one captures it first?"
+        elif p["kind"] == "source-not-creator":
+            text = f"{p['name']} has {sysnames([p['source']])} as its authoritative source, but {sysnames(p['systems'])} creates it, and the source neither creates nor manages it."
+        else:
+            text = f"{p['name']} is a critical data element, but no system is recorded as creating it."
+        add(
+            p["kind"],
+            p["severity"],
+            {"type": "data-elements", "id": p["element"]},
+            text,
+            owner_role=p["ownerRole"],
+            about={k: p.get(k) for k in ("systems", "source")},
         )
 
     from . import matching as MA

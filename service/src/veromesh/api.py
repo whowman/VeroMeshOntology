@@ -52,6 +52,7 @@ from . import (
     graph,
     groups,
     incremental,
+    inferred,
     licence,
     lineage,
     matching,
@@ -65,6 +66,7 @@ from . import (
     querylog,
     standards,
     suggest,
+    systemdata,
     teams,
     usage,
     validation,
@@ -2457,6 +2459,52 @@ def create_app(
         return followup.report_outcome(
             dl, d, outcome=body.outcome, subject=who.client_id or who.subject, note=body.note
         )
+
+    # ---------------------------------------------------------------- inferred relationships
+
+    @app.get("/api/v1/data-elements/{rid}/systems", dependencies=need(auth.READ), tags=["model"])
+    def element_systems(s: Svc, rid: str) -> list[dict]:
+        """The systems that create, manage, consume or transform a data element, as their owners
+        state it, and, marked inferred, those whose catalog datasets hold a column bound to it
+        (issue #146, systemdata.py)."""
+        resolved, _ = prov._current(s.store)
+        if ("data-elements", rid) not in resolved:
+            raise HTTPException(404, f"No data element '{rid}'.")
+        return systemdata.for_element(resolved, rid)
+
+    @app.get("/api/v1/systems/{rid}/data-elements", dependencies=need(auth.READ), tags=["model"])
+    def system_elements(s: Svc, rid: str) -> list[dict]:
+        """The data elements a system creates, manages, consumes or transforms, and, marked
+        inferred, those the catalog shows it holding."""
+        resolved, _ = prov._current(s.store)
+        if ("systems", rid) not in resolved:
+            raise HTTPException(404, f"No system '{rid}'.")
+        return systemdata.for_system(resolved, rid)
+
+    @app.get("/api/v1/inferred/kpi-triangle", dependencies=need(auth.READ), tags=["model"])
+    def kpi_triangle(s: Svc, c: Cfg, who: Who) -> list[dict]:
+        """Each KPI with the department that tracks it and the capabilities it measures, each
+        stated or inferred (with how it was reached) or missing (issue #143, inferred.py).
+        Departments are withheld from callers not allowed people's departments."""
+        resolved, _ = prov._current(s.store)
+        rows = inferred.kpi_triangle(resolved)
+        if "department" in hidden_for(c, who)("people"):
+            for r in rows:
+                r["department"] = None
+        return rows
+
+    @app.get("/api/v1/inferred/{type_}/{rid}", dependencies=need(auth.READ), tags=["model"])
+    def inferred_of(s: Svc, c: Cfg, who: Who, type_: str, rid: str) -> list[dict]:
+        """An entity's inferred relationships, for its panel: each with how it was reached.
+        Never written to the model; never attested. A department is withheld from callers not
+        allowed people's departments (need to know)."""
+        resolved, _ = prov._current(s.store)
+        if (type_, rid) not in resolved:
+            raise HTTPException(404, f"No {type_} '{rid}'.")
+        out = inferred.for_entity(resolved, type_, rid)
+        if "department" in hidden_for(c, who)("people"):
+            out = [x for x in out if x["relation"] != "Department"]
+        return out
 
     # ---------------------------------------------------------------- change routing
 

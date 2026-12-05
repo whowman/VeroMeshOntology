@@ -1060,6 +1060,32 @@ def data_change_impact(
             f"owns {m.name('capabilities', c)}, which depends on data that changes",
             ("capabilities", c),
         )
+    # Systems that use the elements that change (issue #146): as their owners say (certain once
+    # attested) or as the catalog shows (inferred, so likely).
+    systems_hit: dict[str, list[str]] = {}
+    if elements:
+        from . import systemdata as SD
+
+        sd, inferred_held = SD.stated(sure.resolved), SD.held(sure.resolved)
+        for el in elements:
+            ename = m.name("data-elements", el)
+            for kind, field in SD.KINDS.items():
+                for sid in sd.get(el, {}).get(kind, []):
+                    systems_hit.setdefault(sid, []).append(kind)
+                    reasons = sure.link("systems", sid, field, m.name("systems", sid), ename)
+                    why[("systems", sid)] = min(why.get(("systems", sid), reasons), reasons, key=len)
+            for sid in sorted(inferred_held.get(el, {})):
+                if sid not in systems_hit:
+                    systems_hit[sid] = ["holds"]
+                    why[("systems", sid)] = [
+                        f"{m.name('systems', sid)} holds {ename} as the catalog shows it, which no owner has stated"
+                    ]
+        for sid, kinds in sorted(systems_hit.items()):
+            tell(
+                (m.get("systems", sid) or {}).get("technicalOwner"),
+                f"runs {m.name('systems', sid)}, which {', '.join(dict.fromkeys(kinds))} data that changes",
+                ("systems", sid),
+            )
     agents = []
     for a in sorted({a["id"] for dp in order for a in m.by("agents", "consumesDataProducts", dp)}):
         ag = m.get("agents", a) or {}
@@ -1095,6 +1121,15 @@ def data_change_impact(
         "objectives": named("objectives", objectives),
         "capabilities": named("capabilities", caps),
         "agents": agents,
+        "systems": [
+            {
+                "id": s,
+                "name": m.name("systems", s),
+                "uses": list(dict.fromkeys(k)),
+                **_mark(why.get(("systems", s), [])),
+            }
+            for s, k in sorted(systems_hit.items())
+        ],
         "notify": sorted(_with_certainty(_merge(route, keep_keys=True), why), key=lambda e: e["role"]),
     }
 

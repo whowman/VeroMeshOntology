@@ -265,6 +265,35 @@ const VMMap = (() => {
     }
     box.replaceChildren(...parts);
     if (n.type === "people") accessBox(n.entityId, box).catch(() => {});
+    inferredBox(n.type, n.entityId, box, act).catch(() => {});
+  }
+
+  // What VeroMesh infers about the entity (issue #143, #146): a KPI's department and capability,
+  // the systems that hold a data element by the catalog. Marked inferred, with how; never
+  // written to the model or counted as attested.
+  async function inferredBox(type, id, box, act) {
+    const rows = await api(`/api/v1/inferred/${encodeURIComponent(type)}/${encodeURIComponent(id)}`);
+    if (!rows.length || !box.isConnected) return;
+    const h = el("h3", null, "Inferred");
+    h.title = "Relationships VeroMesh works out from what is stated. They are shown, not written into the model, and never count as attested.";
+    const ul = el("ul", "map-refs");
+    for (const r of rows) {
+      const li = el("li");
+      li.append(el("span", "meta", `${r.relation}: `));
+      if (r.type && r.id && VMGalaxy.header) {
+        const b = el("button", "link", r.value);
+        b.addEventListener("click", async () => {
+          try {
+            const got = await api(`/api/v1/graph/galaxy/${encodeURIComponent(VMGalaxy.header.version)}/index?id=${encodeURIComponent(`${r.type}/${r.id}`)}`);
+            act.flyTo(got.index, true);
+          } catch (e) { say(e.message, "error"); }
+        });
+        li.append(b);
+      } else li.append(el("b", null, r.value));
+      li.append(el("span", "meta", ` (inferred: ${r.via})`));
+      ul.append(li);
+    }
+    box.append(h, ul);
   }
 
   // A person's access to systems (issue #150): what comes with the roles they fill, and what
