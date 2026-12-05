@@ -125,6 +125,14 @@ jobs:
           export NAMESPACE HOST
           envsubst '${NAMESPACE} ${HOST}' < deploy/azure/route.yaml | kubectl apply -f -
 
+      - name: Seal personal fields still stored in the clear (field encryption)
+        run: |
+          pod=$(kubectl -n "$NAMESPACE" get pods -l app.kubernetes.io/component=api \
+            --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
+          out=$(kubectl -n "$NAMESPACE" exec "$pod" -c api -- python -m veromesh.fieldcrypt seal-existing)
+          echo "$out"
+          echo "Field encryption: $out" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Switch-off in the cluster (at 11 PM Eastern, and after two hours unused)
         run: |
           export NAMESPACE POWER_CLIENT_ID="${{ vars.POWER_CLIENT_ID }}" \
