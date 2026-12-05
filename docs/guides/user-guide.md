@@ -143,6 +143,12 @@ A workbook may cover only some sheets. Each workbook is loaded as its own **sour
 
 To write: defining critical data elements, binding them to catalog columns, and what agents see about sensitivity and data categories.
 
+# Changing a data product
+
+The steward screen's **Changes** tab routes a change to a data product before it is made. Choose the product, say what changes, whether it is breaking, and which business data elements it touches (none for the whole product), then *Show impact*: every downstream data product, KPI, objective, capability and agent it reaches, each **certain** (every link on the way attested by its owner and, for the elements ticked, the dependent known to hold them) or only **likely**, with why; and the owners it would consult or inform. *Propose* puts it on the decision log. A breaking change consults the owners certain to be affected, who are told by email or a Teams card and answer there or under *Waiting for you*; it may go ahead once every one approves, and one rejection stops it. Everyone else it reaches is informed. A change that breaks nothing informs them all and may go ahead. When it has been made, its proposer says so on its card. Pipelines and agents can propose changes too (`POST /api/v1/changes`).
+
+A schema change a pipeline or an agent sends to a data contract (a field's type, whether it is required, its data element or classification) waits for the data product owner's attestation before it applies; the Changes tab lists those waiting for the chosen product.
+
 # How agents check before they act
 
 An agent asks VeroMesh whether an action is allowed **before** it takes it. VeroMesh answers allow, deny or escalate, with the reasons: the authority relied on, its limit and validity, the approved use case, and any conditions. Every answer is written to the decision log.

@@ -44,7 +44,7 @@ import jwt
 
 from . import changesets, followup, meetings
 from . import provenance as P
-from .notify import DecisionNotice, Notice, Unreachable, _day, amount_of, type_label
+from .notify import DecisionNotice, Notice, Unreachable, _day, amount_of, change_of, type_label
 
 log = logging.getLogger("veromesh.teams")
 
@@ -353,11 +353,26 @@ class Teams:
     def decision_card(self, n: DecisionNotice) -> dict:
         d, st = n.decision, n.status
         amount = amount_of(d)
-        facts = [
-            {"title": "Agent", "value": n.agent_name},
-            {"title": "Acting for", "value": n.principal_name},
-            {"title": "Action", "value": n.action_name},
-        ]
+        ch = change_of(d)
+        if ch:
+            facts = [
+                {"title": "Data product", "value": ch.get("dataProductName") or ch.get("dataProduct")},
+                {"title": "Proposed by", "value": n.principal_name or "a pipeline"},
+                {
+                    "title": "Change",
+                    "value": ("Breaking: " if ch.get("breaking") else "") + str(ch.get("summary")),
+                },
+                {
+                    "title": "Reaches",
+                    "value": f"{ch.get('certain', 0)} certain, {ch.get('likely', 0)} likely",
+                },
+            ]
+        else:
+            facts = [
+                {"title": "Agent", "value": n.agent_name},
+                {"title": "Acting for", "value": n.principal_name},
+                {"title": "Action", "value": n.action_name},
+            ]
         if amount:
             facts.append({"title": "Amount", "value": amount})
         if d.get("note"):

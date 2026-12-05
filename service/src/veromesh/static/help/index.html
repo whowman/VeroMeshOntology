@@ -31,6 +31,7 @@
       <li><a href="#steward-log">Decisions</a></li>
       <li><a href="#steward-measures">Measures</a></li>
       <li><a href="#steward-sources">Sources</a></li>
+      <li><a href="#steward-changes">Changes</a></li>
       <li><a href="#steward-map">Model map</a></li>
       <li><a href="#steward-coverage">Data elements</a></li>
     </ul>
@@ -113,6 +114,18 @@
     <h1>Sources</h1>
     <p>How well each source system keeps the facts it supplies, for each question it decides (who fills a role, who someone reports to). Each gets a fidelity band: <b>high</b>, <b>medium</b> or <b>low</b>, measured over the last 90 days from corrections, lateness, gaps, contradictions and failed loads, or the rating declared for it until there is history.</p>
     <p>When a source is low, agents relying on it consult its owner instead of going ahead. Fidelity also counts towards each entity's attestation confidence on the Model map.</p>
+  </section>
+
+  <section id="steward-changes" class="help-page">
+    <h1>Changes</h1>
+    <p>Propose a change to a data product (a column renamed, a definition changed, a pipeline moved) and route it to everyone it reaches before it is made.</p>
+    <ol>
+      <li>Choose the <b>data product</b>, say <b>what changes</b> in a line its owners will read, and whether it is <b>breaking</b> (consumers relying on it would fail or mislead without changes of their own). Tick the <b>elements it touches</b>, or none for the whole product.</li>
+      <li><b>Show impact</b> lists every downstream data product, KPI, objective, capability and agent it reaches, each <b>certain</b> (every link on the way is attested by its owner, and, with elements ticked, the dependent is known to hold them) or only <b>likely</b>, with why. Below, the owners it would <b>consult</b> and those it would only <b>inform</b>. Nothing is written or sent.</li>
+      <li><b>Propose</b> puts it on the decision log. A breaking change consults the owners certain to be affected: each is told by email or a Teams card and answers there or in <b>Waiting for you</b>; it may go ahead once every one approves, and one rejection stops it. The others are informed. A change that breaks nothing informs everyone and may go ahead at once. Your own roles are neither consulted nor informed.</li>
+      <li>Once it is approved, say <b>It is done</b> (or <b>Not done</b>) on its card; that is on the log too.</li>
+    </ol>
+    <p><b>Schema changes waiting for the owner</b> lists changes a pipeline or an agent sent to this product's data contracts, held until its owner attests them (Facts to confirm). An administrator can set the rules: consult those only likely to be affected by a breaking change too, or consult on changes that break nothing (<code>PUT /api/v1/changes/settings</code>).</p>
   </section>
 
   <section id="steward-map" class="help-page">

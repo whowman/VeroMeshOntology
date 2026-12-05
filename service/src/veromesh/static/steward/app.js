@@ -81,11 +81,19 @@ function card(item) {
   const kind = node.querySelector(".kind");
   kind.textContent = ask.label;
   kind.classList.add(item.ask);
-  node.querySelector("h3").textContent = nameOf("actions", d.action) + (d.note ? ` · ${d.note}` : "");
-  node.querySelector(".amount").textContent = money(d.amount, d.currency);
-  node.querySelector(".meta").textContent =
-    `${nameOf("agents", d.agent)}, acting for ${nameOf("people", d.principal)} · asked ${when(d.recordedAt)}` +
-    (item.asRole ? ` · you answer as ${nameOf("roles", item.asRole)}` : "");
+  const change = d.basis && d.basis.change;
+  if (change) {
+    // A proposed change to a data product (Changes tab), routed to you as an owner it reaches.
+    node.querySelector("h3").textContent = `${change.breaking ? "Breaking change" : "Change"} to ${change.dataProductName || change.dataProduct} · ${change.summary}`;
+    node.querySelector(".amount").textContent = `${change.certain} certain, ${change.likely} likely`;
+    node.querySelector(".meta").textContent = `proposed by ${d.principal ? nameOf("people", d.principal) : "a pipeline"} · ${when(d.recordedAt)}` + (item.asRole ? ` · you answer as ${nameOf("roles", item.asRole)}` : "");
+  } else {
+    node.querySelector("h3").textContent = nameOf("actions", d.action) + (d.note ? ` · ${d.note}` : "");
+    node.querySelector(".amount").textContent = money(d.amount, d.currency);
+    node.querySelector(".meta").textContent =
+      `${nameOf("agents", d.agent)}, acting for ${nameOf("people", d.principal)} · asked ${when(d.recordedAt)}` +
+      (item.asRole ? ` · you answer as ${nameOf("roles", item.asRole)}` : "");
+  }
   const reasons = node.querySelector(".reasons");
   const lines = [...(d.reasons || [])];
   if (item.ask === "escalation" && d.basis && d.basis.escalateTo) lines.push("Approving takes responsibility for an action above the agent's authority.");
@@ -102,7 +110,8 @@ function card(item) {
         if (item.asRole) body.role = item.asRole;
         if (dev()) body.person = state.person;
         const r = await api(`/api/v1/decisions/${d.id}/overrides`, { method: "POST", body });
-        say(`${label === "Stop" ? "Stopped" : verdict === "approved" ? "Approved" : "Rejected"}: ${nameOf("actions", d.action)} ${money(d.amount, d.currency)}. It now stands ${r.status.status}.`, "ok");
+        const what = change ? `the change to ${change.dataProductName || change.dataProduct}` : `${nameOf("actions", d.action)} ${money(d.amount, d.currency)}`;
+        say(`${label === "Stop" ? "Stopped" : verdict === "approved" ? "Approved" : "Rejected"}: ${what}. It now stands ${r.status.status}.`, "ok");
         showInbox();
       } catch (e) {
         say(e.message, "error");
@@ -523,7 +532,7 @@ function suggestionCard(s) {
 
 // ------------------------------------------------------------------ tabs and start
 
-const SHOW = { inbox: showInbox, facts: showFacts, meetings: showMeetings, log: showLog, measures: showMeasures, sources: showSources, coverage: showCoverage, map: () => VMMap.show() };
+const SHOW = { inbox: showInbox, facts: showFacts, meetings: showMeetings, log: showLog, measures: showMeasures, sources: showSources, coverage: showCoverage, map: () => VMMap.show(), changes: () => VMChanges.show() };
 
 function openTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
