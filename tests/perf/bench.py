@@ -45,6 +45,7 @@ from veromesh import (  # noqa: E402
     coverage,
     decide,
     decisions,
+    fieldcrypt,
     findings,
     galaxy,
     gcsetup,
@@ -104,8 +105,13 @@ def run(
     edits_every: float | None = None,
     copies: int = 1,
     read_fallback: str | None = None,
+    encrypt: bool = False,
 ) -> dict:
     gcsetup.after_startup()  # as the service does once it has started
+    if encrypt:  # people's email and employee ID stored sealed (fieldcrypt.py), a key of its own
+        import secrets
+
+        fieldcrypt.use(fieldcrypt.Cipher(secrets.token_bytes(96), fieldcrypt.fields_of(None)))
     store = make_store(store_spec, read_fallback=read_fallback)
     batches = orggen.organization(domains, people)
     counts = orggen.counts(batches)
@@ -187,6 +193,14 @@ def run(
         "coverage_s": timed(lambda: coverage.inventory(store, BASE), repeat)[0],
         "resync_s": timed(resync, 1)[0],
     }
+    if encrypt:
+        # What the API adds: opening every sealed value in the people listing on the way out.
+        body = json.dumps(changesets.list_entities(store, "people", BASE)).encode()
+        fieldcrypt.cipher()._opened.clear()  # the first read after a start: nothing opened yet
+        results["open_people_cold_s"] = timed(lambda: fieldcrypt.unseal_bytes(body, b"application/json"))[0]
+        results["open_people_s"] = timed(lambda: fieldcrypt.unseal_bytes(body, b"application/json"), repeat)[0]
+        # The lookup above went through the blind index: it must still find the person.
+        assert P.person_matching(store, "email", "PERSON7.D0@example.com"), "blind index lookup failed"
     # The Model map's galaxy: the inputs it reads (the effective model, attestations, findings),
     # then the layout of every entity, as the service builds it after an edit.
     inputs_s, (resolved, atts, found) = timed(
@@ -325,6 +339,11 @@ def main(argv: list[str] | None = None) -> int:
         help="copies of the service to spread the agents over (more than 1: separate processes on the same store and log)",
     )
     ap.add_argument(
+        "--encrypt",
+        action="store_true",
+        help="people's email and employee ID stored sealed (field-level encryption, docs/encryption.md)",
+    )
+    ap.add_argument(
         "--clear",
         action="store_true",
         help="empty the store first (a throwaway Fuseki shared with other tests)",
@@ -345,9 +364,20 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     r = run(
-        domains, people, a.store, a.repeat, a.log, conc, a.seconds, a.edits_every, a.copies, a.read_fallback
+        domains,
+        people,
+        a.store,
+        a.repeat,
+        a.log,
+        conc,
+        a.seconds,
+        a.edits_every,
+        a.copies,
+        a.read_fallback,
+        encrypt=a.encrypt,
     )
     r["size"] = size
+    r["encrypted"] = a.encrypt
     print(report(r))
     if a.copies > 1:  # every copy must have answered, and none may have failed a check
         broken = [
