@@ -27,7 +27,7 @@ set -euo pipefail
 LOG=/var/log/veromesh-capacity.log
 WORK=/opt/veromesh-capacity
 REPO=https://github.com/whowman/VeroMeshOntology.git
-: "${REF:?}" "${MODE:=bench}" "${SIZES:=medium large}" "${DATASETS:=100000,250000}" "${THROUGHPUT:=1,4,16}" "${HEAP:=auto}" "${STORAGE:=os-disk}" "${COPIES:=1}" "${FUSEKI:=single}"
+: "${REF:?}" "${MODE:=bench}" "${SIZES:=medium large}" "${DATASETS:=100000,250000}" "${THROUGHPUT:=1,4,16}" "${HEAP:=auto}" "${STORAGE:=os-disk}" "${COPIES:=1}" "${FUSEKI:=single}" "${ENCRYPT:=false}"
 
 fail() {
   echo "FAILED at: $1"
@@ -178,6 +178,7 @@ else
     step "bench $size"
     fallback=()
     [ "$FUSEKI" = replicated ] && fallback=(--read-fallback http://localhost:3031/veromesh)
+    [ "$ENCRYPT" = true ] && fallback+=(--encrypt)
     $PY tests/perf/bench.py --size "$size" --store "$STORE" --log "$DLOG" --clear "${fallback[@]}" \
       --throughput "$THROUGHPUT" --edits-every 1 --copies "$COPIES" --out "results/bench-$size.json" \
       >"results/bench-$size.txt" 2>>"$LOG" || fail "bench $size"
