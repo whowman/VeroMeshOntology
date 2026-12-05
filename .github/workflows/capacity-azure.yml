@@ -58,6 +58,10 @@ on:
       hours:
         description: "the most the run may take on the machine before it is stopped"
         default: "6"
+      encrypt:
+        description: "bench: people's email and employee ID stored sealed (field-level encryption, docs/encryption.md)"
+        type: boolean
+        default: false
       keep_machine:
         description: "keep the machine when the run ends (to look around; delete it with teardown.sh)"
         type: boolean
@@ -175,10 +179,11 @@ jobs:
           COPIES: ${{ inputs.copies }}
           FUSEKI: ${{ inputs.fuseki }}
           DATASETS: ${{ inputs.datasets }}
+          ENCRYPT: ${{ inputs.encrypt }}
         run: |
           # The script that runs on the machine, with this run's settings in front.
           {
-            printf 'REF=%q\nMODE=%q\nSIZES=%q\nTHROUGHPUT=%q\nHEAP=%q\nSTORAGE=%q\nCOPIES=%q\nFUSEKI=%q\nDATASETS=%q\n' "$GITHUB_SHA" "$MODE" "$SIZES" "$THROUGHPUT" "$HEAP" "$STORAGE" "$COPIES" "$FUSEKI" "$DATASETS"
+            printf 'REF=%q\nMODE=%q\nSIZES=%q\nTHROUGHPUT=%q\nHEAP=%q\nSTORAGE=%q\nCOPIES=%q\nFUSEKI=%q\nDATASETS=%q\nENCRYPT=%q\n' "$GITHUB_SHA" "$MODE" "$SIZES" "$THROUGHPUT" "$HEAP" "$STORAGE" "$COPIES" "$FUSEKI" "$DATASETS" "$ENCRYPT"
             cat deploy/azure-capacity/vm-run.sh
           } > run.sh
           az vm run-command create -g "$RG" --vm-name "$VM" --name capacity --location "$LOCATION" \

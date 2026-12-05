@@ -273,6 +273,9 @@ class Cipher:
             if t and k:
                 self.fields.setdefault(t, set()).add(k)  # type: ignore[arg-type]
         self.fields = {t: frozenset(ks) for t, ks in self.fields.items()}
+        # Opened values, by token: equal values seal equally, so a listing read again opens from
+        # here (bounded; process memory only, never stored).
+        self._opened: dict[str, str] = {}
 
     def index(self, field: str, value: str) -> str:
         return _b64(
@@ -285,11 +288,20 @@ class Cipher:
         ct = self._siv.encrypt(value.encode(), [field.encode()])
         return f"{PREFIX}{field}:{self.index(field, value)}:{_b64(ct)}"
 
+    OPENED_MAX = 250_000
+
     def open(self, token: str) -> str:
+        hit = self._opened.get(token)
+        if hit is not None:
+            return hit
         m = TOKEN.fullmatch(token)
         if not m:
             return token
-        return self._siv.decrypt(_unb64(m.group(3)), [m.group(1).encode()]).decode()
+        text = self._siv.decrypt(_unb64(m.group(3)), [m.group(1).encode()]).decode()
+        if len(self._opened) >= self.OPENED_MAX:
+            self._opened.clear()
+        self._opened[token] = text
+        return text
 
     def seal_entity(self, type_: str, entity: dict) -> dict:
         keys = self.fields.get(type_)
@@ -327,6 +339,7 @@ def cipher() -> Cipher | None:
 def use(c: Cipher | None) -> None:
     global _cipher
     _cipher = c
+    _JSON_OPENED.clear()
 
 
 def fields_of(settings) -> list[str]:
@@ -554,10 +567,30 @@ def _xml_escape(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
+_JSON_OPENED: dict[bytes, bytes] = {}  # token -> its value escaped for JSON (process memory only)
+
+
 def unseal_bytes(body: bytes, content_type: bytes) -> bytes:
     c = _cipher
     if c is None or PREFIX.encode() not in body:
         return body
+    if b"json" in content_type:  # the common case: opened and escaped once per value
+        cache = _JSON_OPENED
+        if len(cache) >= Cipher.OPENED_MAX:
+            cache.clear()
+
+        def fast(m: re.Match) -> bytes:
+            tok = m.group(0)
+            hit = cache.get(tok)
+            if hit is None:
+                try:
+                    hit = json.dumps(c.open(tok.decode()))[1:-1].encode()
+                except Exception:  # noqa: BLE001 — a token from another key stays sealed
+                    hit = tok
+                cache[tok] = hit
+            return hit
+
+        return TOKEN_B.sub(fast, body)
     if (
         b"json" in content_type
         or b"turtle" in content_type

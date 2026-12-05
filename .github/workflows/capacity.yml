@@ -59,6 +59,10 @@ on:
       runner:
         description: "the machine (a runner label)"
         default: ubuntu-latest
+      encrypt:
+        description: "bench: people's email and employee ID stored sealed (field-level encryption, docs/encryption.md)"
+        type: boolean
+        default: false
 
 jobs:
   capacity:
@@ -121,6 +125,7 @@ jobs:
           GROW_STEP: ${{ inputs.grow_step }}
           STOP_RSS_GB: ${{ inputs.stop_rss_gb }}
           DIAGNOSE: ${{ inputs.diagnose }}
+          ENCRYPT: ${{ inputs.encrypt }}
         run: |
           mkdir -p capacity-results
           if [ "$DIAGNOSE" != 0 ]; then
@@ -144,6 +149,7 @@ jobs:
           else
             fallback=()
             [ "$FUSEKI_MODE" = replicated ] && fallback=(--read-fallback http://localhost:3031/veromesh)
+            [ "$ENCRYPT" = true ] && fallback+=(--encrypt)
             python tests/perf/bench.py --size "$SIZE" --store "$store" --log "$log" --clear "${fallback[@]}" \
               --throughput "$THROUGHPUT" --edits-every 1 --copies "$COPIES" --out "capacity-results/bench-$SIZE.json"
             if [ "$FUSEKI_MODE" = replicated ]; then
